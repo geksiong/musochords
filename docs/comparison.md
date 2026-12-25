@@ -67,11 +67,10 @@ On ukulele nearly every miss has one cause: 541 of 545 shapes have no root. C9 a
 
 In the order I would try them:
 
-1. Try every starting voicing in the keyboard solver, so that it always finds the cheapest loop.
-2. Allow shapes without a root, at least on ukulele.
-3. Choose guitar shapes for a whole progression, with a cost for moving the hand. The path search from the keyboard half could be reused.
-4. Pair notes from both sides when measuring keyboard movement.
-5. Let the caller adjust the scoring, for example to avoid barres for beginners.
+1. Allow shapes without a root, at least on ukulele.
+2. Choose guitar shapes for a whole progression, with a cost for moving the hand. The path search from the keyboard half could be reused.
+3. Pair notes from both sides when measuring keyboard movement.
+4. Let the caller adjust the scoring, for example to avoid barres for beginners.
 
 ## Sources
 

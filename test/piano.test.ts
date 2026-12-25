@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  calculateVoiceLeadingDistance, generatePianoVoicingCandidates, getVoicedMidiNotes, midiToNoteName,
-  parseChordDetails, solveProgressionVoicings,
+  calculateVoiceLeadingCost, calculateVoiceLeadingDistance, generatePianoVoicingCandidates, getVoicedMidiNotes, midiToNoteName,
+  parseChordDetails, solveProgressionVoicings, type PianoVoicing,
 } from '../src/index.js';
 
 describe('parseChordDetails', () => {
@@ -43,6 +43,25 @@ describe('solveProgressionVoicings', () => {
       return v.slice(1).reduce((sum, x, i) => sum + calculateVoiceLeadingDistance(v[i], x), 0);
     };
     expect(travel('smooth_voice_leading')).toBeLessThan(travel('root_position'));
+  });
+
+  it.each(['smooth_voice_leading', 'lush_jazz_drop2', 'pop_open_spread'] as const)('finds the cheapest loop: %s', style => {
+    const chords = ['Dm7', 'G7', 'C'];
+    const loopCost = ([a, b, c]: PianoVoicing[]) => Math.abs(a.centerOfGravity - 63) * 0.8
+      + calculateVoiceLeadingCost(a, b, style) + calculateVoiceLeadingCost(b, c, style)
+      + calculateVoiceLeadingCost(c, a, style);
+
+    // Every loop there is
+    const [first, second, third] = chords.map(chord => generatePianoVoicingCandidates(chord));
+    const table = (from: PianoVoicing[], to: PianoVoicing[]) =>
+      from.map(x => to.map(y => calculateVoiceLeadingCost(x, y, style)));
+    const ab = table(first, second), bc = table(second, third), ca = table(third, first);
+    let cheapest = Infinity;
+    first.forEach((v, a) => second.forEach((_, b) => third.forEach((_, c) => {
+      cheapest = Math.min(cheapest, Math.abs(v.centerOfGravity - 63) * 0.8 + ab[a][b] + bc[b][c] + ca[c][a]);
+    })));
+
+    expect(loopCost(solveProgressionVoicings(chords, style))).toBeCloseTo(cheapest);
   });
 
   it('keeps to root position when asked', () => {

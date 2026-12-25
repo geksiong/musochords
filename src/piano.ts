@@ -497,66 +497,58 @@ export function solveProgressionVoicings(
 
   const N = stages.length;
 
-  // We perform Viterbi search. To support looping smoothly from end back to start,
-  // we test each possible starting voicing in stage 0.
+  // The cost of every change between neighbouring chords, by [previous][current]. Stage 0 has the
+  // change from the last chord back to the first. Songs repeat, so each pair is worked out once.
+  const costsByPair = new Map<string, number[][]>();
+  const costs = stages.map((stage, i) => {
+    const prev = (i + N - 1) % N;
+    const pair = `${validEntries[prev].chord}\n${validEntries[i].chord}`;
+    let table = costsByPair.get(pair);
+    if (!table) {
+      table = stages[prev].map(vPrev => stage.map(vCurr => calculateVoiceLeadingCost(vPrev, vCurr, style)));
+      costsByPair.set(pair, table);
+    }
+    return table;
+  });
+
+  // Viterbi search. A loop has to end where it began, so it is run from each starting voicing.
   let globalBestVoicings: PianoVoicing[] = [];
   let globalMinCost = Infinity;
 
-  // For performance, test top candidate starting points in stage 0
-  const startCandidates = stages[0].slice(0, Math.min(stages[0].length, 8));
+  for (let start = 0; start < stages[0].length; start++) {
+    // best[j] = min cost to reach candidate j of the current stage; parent[i][j] = the one before it
+    let best: number[] = new Array(stages[0].length).fill(Infinity);
+    best[start] = Math.abs(stages[0][start].centerOfGravity - 63) * 0.8;
+    const parent: number[][] = [[]];
 
-  for (const startVoicing of startCandidates) {
-    // dp[stageIndex][candidateIndex] = min cost to reach here
-    // parent[stageIndex][candidateIndex] = parent candidateIndex
-    const dp: number[][] = [];
-    const parent: number[][] = [];
-
-    for (let i = 0; i < N; i++) {
-      dp[i] = new Array(stages[i].length).fill(Infinity);
-      parent[i] = new Array(stages[i].length).fill(-1);
-    }
-
-    // Initialize stage 0 with startVoicing
-    const startIdx = stages[0].indexOf(startVoicing);
-    if (startIdx === -1) continue;
-    dp[0][startIdx] = Math.abs(startVoicing.centerOfGravity - 63) * 0.8;
-
-    // Forward pass
     for (let i = 1; i < N; i++) {
-      for (let j = 0; j < stages[i].length; j++) {
-        const vCurr = stages[i][j];
-        for (let k = 0; k < stages[i - 1].length; k++) {
-          if (dp[i - 1][k] === Infinity) continue;
-          const vPrev = stages[i - 1][k];
-          const transitionCost = calculateVoiceLeadingCost(vPrev, vCurr, style);
-          const totalCost = dp[i - 1][k] + transitionCost;
-          if (totalCost < dp[i][j]) {
-            dp[i][j] = totalCost;
+      const next: number[] = new Array(stages[i].length).fill(Infinity);
+      parent[i] = new Array(stages[i].length).fill(-1);
+      for (let k = 0; k < best.length; k++) {
+        if (best[k] === Infinity) continue;
+        const row = costs[i][k];
+        for (let j = 0; j < next.length; j++) {
+          const total = best[k] + row[j];
+          if (total < next[j]) {
+            next[j] = total;
             parent[i][j] = k;
           }
         }
       }
+      best = next;
     }
 
-    // Add loop-back wrap-around cost from stage N-1 back to stage 0 startVoicing
-    for (let j = 0; j < stages[N - 1].length; j++) {
-      if (dp[N - 1][j] === Infinity) continue;
-      const wrapCost = calculateVoiceLeadingCost(stages[N - 1][j], startVoicing, style);
-      const totalLoopCost = dp[N - 1][j] + wrapCost;
+    for (let j = 0; j < best.length; j++) {
+      const total = best[j] + costs[0][j][start];
+      if (total >= globalMinCost) continue;
+      globalMinCost = total;
 
-      if (totalLoopCost < globalMinCost) {
-        globalMinCost = totalLoopCost;
-
-        // Backtrack optimal path
-        const path: PianoVoicing[] = new Array(N);
-        let currNode = j;
-        for (let i = N - 1; i >= 1; i--) {
-          path[i] = stages[i][currNode];
-          currNode = parent[i][currNode];
-        }
-        path[0] = stages[0][startIdx];
-        globalBestVoicings = path;
+      const path: PianoVoicing[] = new Array(N);
+      for (let i = N - 1, node = j; i >= 0; i--) {
+        path[i] = stages[i][node];
+        node = parent[i][node];
       }
+      globalBestVoicings = path;
     }
   }
 

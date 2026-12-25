@@ -132,7 +132,7 @@ Choosing the cheapest next chord each time is easy, but can lead into a corner t
 
 With 60 candidates per chord, eight chords have 60⁸ possible paths. The Viterbi algorithm avoids trying them: the best way to reach a voicing depends only on the best ways to reach the voicings before it. Each step compares 60 × 60 pairs, so the work grows with the length of the song rather than exploding.
 
-Songs repeat, so the change from the last chord back to the first counts too. The search is run from several starting voicings, and the best complete loop wins.
+Songs repeat, so the change from the last chord back to the first counts too. The search is run from every starting voicing, and the cheapest complete loop wins, so no other loop scores better.
 
 `Dm7 G7 Cmaj7` in the default style:
 
@@ -152,5 +152,4 @@ For live playing, where the rest of the song is not known, `getVoiceLedVoicing` 
 - **Guitar chords ignore each other.** Each is chosen on its own, so a progression may jump around the neck.
 - **Guitar shapes always include the root.** Players often leave it to the bass, above all on ukulele.
 - **Fingering is by rule.** It does not know hand sizes, or that frets are closer together higher up. A thumb over the neck is not considered.
-- **The keyboard solver does not always find the cheapest loop.** It tries only the first 8 starting voicings. In a test of 60 short progressions, it found the cheapest loop for 34 in the default style, and for none in `lush_jazz_drop2`, whose own voicings come later in the list. It still did better on average than choosing one chord at a time.
 - **Keyboard distance is one-sided.** Each new note looks for its nearest old one, so two notes may claim the same one, and an old note that nobody follows costs nothing.
