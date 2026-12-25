@@ -1,5 +1,5 @@
 import { INSTRUMENT_CONFIGS, type InstrumentName, type TuningInfo } from './instruments.js';
-import { NOTES, midiToNoteName, normalizeKey, parsePitchClass } from './notes.js';
+import { normalizeKey, parsePitchClass, spellChordNote, tidyNoteName, withOctave } from './notes.js';
 import { CHORD_FORMULAS, normalizeSuffix } from './chords.js';
 
 export interface GeneratedPosition {
@@ -45,7 +45,8 @@ export function parseChordInfo(key: string, suffix: string): ParsedChord {
     idx => (rootOffset + formula.intervals[idx]) % 12
   );
 
-  const noteNames = targetPitchClasses.map(pc => NOTES[pc]);
+  const spelledRoot = pitchClass === null ? 'C' : tidyNoteName(key);
+  const noteNames = targetPitchClasses.map(pc => spellChordNote(spelledRoot, formula.intervals, pc));
 
   return {
     root: key,
@@ -289,6 +290,23 @@ export interface FingeringResult {
   penalty: number;
 }
 
+const FLATTENED_FINGER_PENALTY = 20;
+
+/**
+ * Splits strings pressed at the same fret into runs that one flattened finger can cover:
+ * strings in between must be muted.
+ */
+function groupByReach(strings: number[], frets: number[]): number[][] {
+  const groups: number[][] = [];
+  for (const s of strings) {
+    const last = groups[groups.length - 1];
+    const previous = last?.[last.length - 1];
+    if (last && frets.slice(previous + 1, s).every(f => f === -1)) last.push(s);
+    else groups.push([s]);
+  }
+  return groups;
+}
+
 /**
  * Assign ergonomic fingerings (1=index, 2=middle, 3=ring, 4=pinky) and detect valid barres.
  */
@@ -360,33 +378,22 @@ export function computeFingersAndBarres(frets: number[], numStrings: number): Fi
     // Remaining distinct frets to process including this one
     const remainingDistinctFrets = sortedFrets.length - idx;
 
-    // Calculate ideal finger based on fret distance, bounded by remaining available fingers
-    const fretOffset = f - minFret;
-    const maxAllowedBaseFinger = 4 - (stringsOnFret.length - 1) - (remainingDistinctFrets - 1);
-    
-    let baseFingerForFret = lastAssignedFinger + 1;
-    if (1 + fretOffset > baseFingerForFret && 1 + fretOffset <= maxAllowedBaseFinger) {
-      baseFingerForFret = 1 + fretOffset;
+    // One finger per string if there are enough, keeping one back for each higher fret.
+    // Otherwise a finger may cover neighbouring strings, e.g. the ring finger in C9 (x32333).
+    const available = 4 - lastAssignedFinger - (remainingDistinctFrets - 1);
+    const groups = stringsOnFret.length <= available
+      ? stringsOnFret.map(s => [s])
+      : groupByReach(stringsOnFret, frets);
+
+    if (groups.length > available) {
+      isPractical = false;
+      penalty += 250;
     }
-
-    baseFingerForFret = Math.min(Math.max(lastAssignedFinger + 1, 1), Math.max(1, maxAllowedBaseFinger));
-
-    // Check if individual fingers can be assigned without exceeding 4
-    if (baseFingerForFret + stringsOnFret.length - 1 <= 4) {
-      for (let i = 0; i < stringsOnFret.length; i++) {
-        const sIndex = stringsOnFret[i];
-        const assignedFinger = baseFingerForFret + i;
-        fingers[sIndex] = assignedFinger;
-        lastAssignedFinger = Math.max(lastAssignedFinger, assignedFinger);
-      }
-    } else {
-      // Assign shared finger (partial barre / flattened finger) across strings on this fret
-      const sharedFinger = Math.min(4, Math.max(2, lastAssignedFinger + 1));
-      for (let i = 0; i < stringsOnFret.length; i++) {
-        const sIndex = stringsOnFret[i];
-        fingers[sIndex] = sharedFinger;
-      }
-      lastAssignedFinger = Math.max(lastAssignedFinger, sharedFinger);
+    for (const group of groups) {
+      lastAssignedFinger = Math.min(4, lastAssignedFinger + 1);
+      for (const s of group) fingers[s] = lastAssignedFinger;
+      // Flattening any finger but the index is harder than using separate ones
+      if (group.length > 1 && lastAssignedFinger > 1) penalty += FLATTENED_FINGER_PENALTY;
     }
   }
 
@@ -403,35 +410,14 @@ export function computeFingersAndBarres(frets: number[], numStrings: number): Fi
     }
   }
 
-  // Check for impossible same-finger usage on non-contiguous strings without a valid barre
-  const fingerToStringsMap = new Map<number, number[]>();
-  for (let i = 0; i < fingers.length; i++) {
-    const fing = fingers[i];
-    if (fing > 0 && frets[i] > 0) {
-      if (!fingerToStringsMap.has(fing)) fingerToStringsMap.set(fing, []);
-      fingerToStringsMap.get(fing)!.push(i);
-    }
-  }
-
-  for (const [fing, strIndices] of fingerToStringsMap.entries()) {
-    if (strIndices.length > 1) {
-      strIndices.sort((a, b) => a - b);
-      const minS = strIndices[0];
-      const maxS = strIndices[strIndices.length - 1];
-
-      if (!(fing === 1 && isBarre)) {
-        for (let s = minS; s <= maxS; s++) {
-          if (frets[s] === 0 || (frets[s] > 0 && frets[s] !== frets[minS])) {
-            isPractical = false;
-            penalty += 250; // Heavily penalize impossible same-finger non-adjacent pressing
-            break;
-          }
-        }
-      }
-    }
-  }
-
   return { fingers, barres, isPractical, penalty };
+}
+
+/**
+ * The lowest note that sounds. On a high-G ukulele or a banjo it is not on the first string.
+ */
+function lowestMidi(frets: number[], tuning: TuningInfo): number {
+  return Math.min(...frets.flatMap((f, i) => (f >= 0 ? [tuning.midi[i] + f] : [])));
 }
 
 /**
@@ -466,11 +452,10 @@ function scoreVoicing(
   score += Math.round(coverageRatio * 120);
 
   // 2. Bass note analysis
-  const lowestSoundingStringIndex = soundingIndices[0];
-  const lowestPitchClass = (tuning.midi[lowestSoundingStringIndex] + frets[lowestSoundingStringIndex]) % 12;
+  const lowestPitchClass = lowestMidi(frets, tuning) % 12;
 
   if (lowestPitchClass === parsed.rootPitchClass) {
-    score += 80; // Root position bonus!
+    score += 90; // Root position bonus!
   } else {
     score += 30; // Inversion
   }
@@ -534,13 +519,14 @@ function computeVoicingMetadata(
   tags: string[];
   fretSpan: number;
 } {
+  const spell = (pc: number) => parsed.noteNames[parsed.targetPitchClasses.indexOf(pc)];
   const noteNames: string[] = [];
   const pitchClasses: number[] = [];
 
   frets.forEach((f, i) => {
     if (f >= 0) {
       const midi = tuning.midi[i] + f;
-      noteNames.push(midiToNoteName(midi));
+      noteNames.push(withOctave(spell(midi % 12), midi));
       pitchClasses.push(midi % 12);
     } else {
       noteNames.push('X');
@@ -548,13 +534,11 @@ function computeVoicingMetadata(
     }
   });
 
-  const soundingIndices = frets.map((f, i) => (f >= 0 ? i : -1)).filter(i => i >= 0);
-  const lowestSoundingIndex = soundingIndices[0];
-  const bassPitchClass = (tuning.midi[lowestSoundingIndex] + frets[lowestSoundingIndex]) % 12;
+  const bassPitchClass = lowestMidi(frets, tuning) % 12;
 
   let inversionLabel = 'Root Position';
   if (bassPitchClass !== parsed.rootPitchClass) {
-    const bassNoteName = NOTES[bassPitchClass];
+    const bassNoteName = spell(bassPitchClass);
     inversionLabel = `Inversion (Slash ${bassNoteName})`;
   }
 

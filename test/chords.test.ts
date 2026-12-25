@@ -29,7 +29,7 @@ it('reads every note name', () => {
   expect(['Cb', 'Fb', 'E#', 'B#', 'Db', 'F##', 'Ebb', 'a', 'H'].map(normalizeKey))
     .toEqual(['B', 'E', 'F', 'C', 'C#', 'G', 'D', 'A', 'H']);
   expect(parseChordDetails('am')).toMatchObject({ root: 'A', rootPitchClass: 9, quality: 'minor' });
-  expect(parseChordInfo('Cb', 'major').noteNames).toEqual(['B', 'D#', 'F#']);
+  expect(parseChordInfo('Cb', 'major').noteNames).toEqual(['Cb', 'Eb', 'Gb']);
   expect(parseChordDetails('Ab/Cb')).toMatchObject({ rootPitchClass: 8, bassPitchClass: 11 });
 });
 
@@ -67,7 +67,7 @@ describe('keyboard voicings of extended chords', () => {
     });
 
   it('voices C7b9 with a Db', () => {
-    expect(getVoiceLedVoicing('C7b9').noteNames.some(n => n.startsWith('C#'))).toBe(true);
+    expect(getVoiceLedVoicing('C7b9').noteNames.some(n => n.startsWith('Db'))).toBe(true);
     const [, g] = solveProgressionVoicings(['Dm7b5', 'G7b9', 'Cm7']);
     expect(g.allNotes.map(n => n % 12)).toContain(8);
   });

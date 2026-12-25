@@ -1,5 +1,5 @@
 import { CHORD_FORMULAS, normalizeSuffix } from './chords.js';
-import { midiToNoteName, normalizeKey, parsePitchClass } from './notes.js';
+import { normalizeKey, parsePitchClass, spellChordNote, tidyNoteName, withOctave } from './notes.js';
 
 export type PianoVoicingStyle =
   | 'smooth_voice_leading'  // Optimal voice-leading minimizing motion between previous and next chord
@@ -83,12 +83,12 @@ export function parseChordDetails(chordName: string): ParsedChordDetails | null 
   if (!rootMatch) return null;
 
   const plain = (text: string) => text.replace(/♯/g, '#').replace(/♭/g, 'b');
-  const root = rootMatch[1][0].toUpperCase() + plain(rootMatch[1].slice(1));
+  const root = tidyNoteName(rootMatch[1]);
   const suffix = plain(rootMatch[2]);
 
   const normalizedRoot = normalizeKey(root);
   const rootPitchClass = parsePitchClass(root) ?? 0;
-  const bassRoot = bassPart ? normalizeKey(bassPart) : normalizedRoot;
+  const bassRoot = bassPart ? tidyNoteName(bassPart) : root;
   const bassPitchClass = parsePitchClass(bassRoot) ?? rootPitchClass;
 
   const type = normalizeSuffix(suffix);
@@ -139,13 +139,16 @@ export function generatePianoVoicingCandidates(chordName: string, preferredStyle
     }];
   }
 
-  const { normalizedRoot, rootPitchClass, bassPitchClass, quality, intervals } = details;
+  const { root: rootName, bassRoot, rootPitchClass, bassPitchClass, quality, intervals } = details;
 
   // Determine low bass note (in octave 2 or 3: MIDI 36 to 53)
   // Low interval rule: C2 (36) to F3 (53)
   let baseBass = 36 + bassPitchClass;
   if (baseBass < 36) baseBass += 12;
   if (baseBass > 50) baseBass -= 12; // keep bass in warm, clear range 36..48
+
+  const spell = (midi: number) => withOctave(
+    midi % 12 === bassPitchClass ? bassRoot : spellChordNote(rootName, intervals, midi % 12), midi);
 
   const candidates: PianoVoicing[] = [];
 
@@ -169,11 +172,11 @@ export function generatePianoVoicingCandidates(chordName: string, preferredStyle
 
     const all = [bass, ...upper].sort((a, b) => a - b);
     const meanUpper = upper.reduce((sum, p) => sum + p, 0) / upper.length;
-    const noteNames = all.map(midiToNoteName);
+    const noteNames = all.map(spell);
 
     candidates.push({
       chordName,
-      root: normalizedRoot,
+      root: rootName,
       suffix: details.suffix,
       bassNote: bass,
       upperNotes: upper,
@@ -256,7 +259,7 @@ export function generatePianoVoicingCandidates(chordName: string, preferredStyle
     const definingUpper = highest >= 17 ? highest : undefined;
     const defining = definingNinth ?? definingUpper;
     const ninth = intervals.find(i => i >= 13 && i <= 15) ?? 14;
-    const rootName = definingNinth === undefined ? 'R' : '9';
+    const topName = definingNinth === undefined ? 'R' : '9';
     const fifthName = definingUpper === undefined ? '5' : definingUpper === 17 || definingUpper === 18 ? '11' : '13';
 
     const addSeventh = (pitches: number[], ...rest: [string, PianoVoicingStyle, PianoVoicing['inversion']]) => {
@@ -331,9 +334,9 @@ export function generatePianoVoicingCandidates(chordName: string, preferredStyle
 
       // D. Shell & Guide Tone Voicings (Clean, spacious 3-voice right hand)
       // [3, 7, R+12] or [3, 7, 9]
-      addSeventh([t, s, r + 12], `Guide-Tone Shell (3-7-${rootName})`, 'lush_jazz_drop2', 'open');
+      addSeventh([t, s, r + 12], `Guide-Tone Shell (3-7-${topName})`, 'lush_jazz_drop2', 'open');
       addSeventh([t, s, r + 12], 'Smooth Guide Tone', 'smooth_voice_leading', 'open');
-      addSeventh([s - 12, t, r + 12], `Guide-Tone Shell (7-3-${rootName})`, 'lush_jazz_drop2', 'open');
+      addSeventh([s - 12, t, r + 12], `Guide-Tone Shell (7-3-${topName})`, 'lush_jazz_drop2', 'open');
       addSeventh([s - 12, t, r + 12], 'Smooth Guide Tone (7-3)', 'smooth_voice_leading', 'open');
 
       // E. Pop 4-Voice Open 7th: [R, 5, 7, 3+12]
@@ -355,12 +358,12 @@ export function generatePianoVoicingCandidates(chordName: string, preferredStyle
   return result.length > 0 ? result : [
     {
       chordName,
-      root: normalizedRoot,
+      root: rootName,
       suffix: details.suffix,
       bassNote: baseBass,
       upperNotes: [baseBass + 12, baseBass + 16, baseBass + 19],
       allNotes: [baseBass, baseBass + 12, baseBass + 16, baseBass + 19],
-      noteNames: [baseBass, baseBass + 12, baseBass + 16, baseBass + 19].map(midiToNoteName),
+      noteNames: [baseBass, baseBass + 12, baseBass + 16, baseBass + 19].map(spell),
       label: 'Root Position',
       style: 'root_position',
       centerOfGravity: baseBass + 15.67,

@@ -10,7 +10,7 @@ import { generateChordVoicings, INSTRUMENT_CONFIGS } from 'musochords';
 const [first] = generateChordVoicings('guitar', 'C', 'maj7');
 first.frets;    // one per string, in the order of the tuning; -1 = muted, 0 = open
 first.fingers;  // 0 = none, 1 = index … 4 = little finger
-first.barres;   // frets with a barre
+first.barres;   // frets with an index-finger barre; another finger given twice covers those strings flat
 
 generateChordVoicings('guitar', 'D', 'm', 'dadgad', 8);  // tuning, most voicings to return
 ```
@@ -42,6 +42,8 @@ Styles: `smooth_voice_leading` (default), `lush_jazz_drop2`, `pop_open_spread`, 
 Both halves read chord types the same way: `CM7`, `Cmaj7` and `CΔ7` are one chord, as are `Cm7`, `Cmin7` and `C-7`. `normalizeSuffix` gives the name used in `CHORD_FORMULAS`. Roots can be any note name, including `Cb` and `E#`, in either case.
 
 A type that is not recognised is treated as major. `parseChordInfo` and `parseChordDetails` then return `recognized: false`.
+
+Note names are spelled to suit the chord: E♭ minor is `Eb Gb Bb`, and `C7b9` has a `Db`. Names that would need a double sharp or flat are simplified, so the last note of `Cdim7` is `A`. Octaves go by the letter, so `Cb4` is the same pitch as `B3`. `normalizeKey` and `midiToNoteName` always use sharps.
 
 ## Known limits
 
