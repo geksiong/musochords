@@ -40,13 +40,13 @@ Shapes in chords-db (standard tuning, chord types that both know) compared with 
 | | Guitar | Ukulele |
 |---|---|---|
 | Shapes in the database | 2,774 | 1,490 |
-| In the library's default 32 | 67% | 63% |
-| Found at all, with no limit on results | 94% | 63% |
-| Chords whose first database shape is in the default 32 | 584 of 697 | 239 of 384 |
+| In the library's default 32 | 67% | 98% |
+| Found at all, with no limit on results | 94% | 99.7% |
+| Chords whose first database shape is in the default 32 | 584 of 697 | 382 of 384 |
 
 On guitar the search finds nearly everything, and ranking decides what is shown. Most of the 6% it misses have a note outside the library's formula for the chord, lack an essential note, or are two-string power chords.
 
-On ukulele nearly every miss has one cause: 541 of 545 shapes have no root. C9 as `0 2 0 1` is an example: it has G, D, E and B♭ but no C. Ukulele players use such shapes all the time, so the rule that the root must be present is too strict for that instrument.
+On ukulele the figures are flattering, because the library's ukulele rules were adjusted with this database at hand. Before that, only 63% of the shapes were found. All but four of the others had no root, which the library then insisted on, and the database leaves it out exactly when a chord has more notes than there are strings.
 
 ## Keyboard
 
@@ -67,10 +67,9 @@ On ukulele nearly every miss has one cause: 541 of 545 shapes have no root. C9 a
 
 In the order I would try them:
 
-1. Allow shapes without a root, at least on ukulele.
-2. Test the cost of guitar chord changes against real tablature.
-3. Pair notes from both sides when measuring keyboard movement.
-4. Let the caller adjust the scoring, for example to avoid barres for beginners.
+1. Test the cost of guitar chord changes against real tablature.
+2. Pair notes from both sides when measuring keyboard movement.
+3. Let the caller adjust the scoring, for example to avoid barres for beginners.
 
 ## Sources
 

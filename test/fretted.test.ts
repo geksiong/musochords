@@ -42,7 +42,10 @@ describe('generateChordVoicings', () => {
           expect(voicings.length, `${name} ${tuning} ${suffix}`).toBeGreaterThan(0);
           for (const v of voicings) {
             const sounding = v.pitchClasses.filter(pc => pc >= 0);
-            expect(sounding).toContain(chord.rootPitchClass);
+            // Only a ukulele may leave out the root, of a chord with more notes than it has strings
+            if (name !== 'ukulele' || chord.targetPitchClasses.length <= 4) {
+              expect(sounding).toContain(chord.rootPitchClass);
+            }
             expect(sounding.every(pc => chord.targetPitchClasses.includes(pc))).toBe(true);
           }
         }
@@ -90,4 +93,19 @@ it('has essential notes that exist in each formula', () => {
   for (const { intervals, essentialIndices } of Object.values(CHORD_FORMULAS)) {
     expect(essentialIndices.every(i => i < intervals.length)).toBe(true);
   }
+});
+
+describe('ukulele', () => {
+  const best = (key: string, suffix: string) =>
+    generateChordVoicings('ukulele', key, suffix).reduce((a, b) => (b.score > a.score ? b : a));
+
+  it('prefers the usual shapes', () => {
+    const shapes = [['C', ''], ['G', ''], ['F', ''], ['A', 'm'], ['A', 'm7'], ['G', '7'], ['Bb', '']]
+      .map(([key, suffix]) => best(key, suffix).frets.join(''));
+    expect(shapes).toEqual(['0003', '0232', '2010', '2000', '0000', '0212', '3211']);
+  });
+
+  it('may leave out the root of a chord with more notes than strings', () => {
+    expect(best('C', '9')).toMatchObject({ frets: [0, 2, 0, 1], tags: expect.arrayContaining(['No Root']) });
+  });
 });

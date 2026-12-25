@@ -50,6 +50,11 @@ describe('solveFrettedProgression', () => {
     expect(shapes(['Am', 'F', 'C', 'G'])).toEqual(['x02210', '133211', 'x32010', '320003']);
   });
 
+  it('stays near the nut on ukulele, on all strings', () => {
+    const frets = solveFrettedProgression('ukulele', ['C', 'Am', 'F', 'G']).map(v => v!.frets.join(''));
+    expect(frets).toEqual(['0003', '2000', '2010', '0232']);
+  });
+
   it('fingers a chord to suit its neighbours', () => {
     // G with fingers 2-3-4 leaves the hand where C needs it
     const [, g] = solveFrettedProgression('guitar', ['C', 'G']);

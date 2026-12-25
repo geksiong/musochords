@@ -119,17 +119,20 @@ function findBestVoicings(
   complete: boolean,
   limit: number
 ): Candidate[] {
-  const { maxSpan, maxFrets } = inst;
+  const { maxSpan, maxFrets, lightStrumming = false } = inst;
   const numStrings = tuning.length;
   const minSounding = numStrings >= 6 ? 3 : 2;
 
   // Sets of pitch classes are kept as bits, which makes them quick to combine
   const bit = (pc: number) => 1 << pc;
   const chordNotes = parsed.targetPitchClasses.reduce((set, pc) => set | bit(pc), 0);
-  const essentials = parsed.essentialPitchClasses.map(bit);
+  // With more notes in the chord than strings, a ukulele player leaves out the root
+  const rootOptional = lightStrumming && !parsed.isSlash && parsed.targetPitchClasses.length > numStrings;
+  const root = rootOptional ? 0 : bit(parsed.rootPitchClass);
+  const essentials = parsed.essentialPitchClasses.map(bit).filter(b => !rootOptional || b !== bit(parsed.rootPitchClass));
   const allEssentials = essentials.reduce((set, b) => set | b, 0);
   const bass = parsed.isSlash ? bit(parsed.bassPitchClass) : 0;
-  const required = bit(parsed.rootPitchClass) | bass | (complete ? allEssentials : 0);
+  const required = root | bass | (complete ? allEssentials : 0);
   const playable = chordNotes | bass;
 
   let found: Candidate[] = [];
@@ -199,7 +202,7 @@ function findBestVoicings(
       }
 
       // Working out the fingering is slow, so skip it if the best it could give is too low
-      const shapeScore = scoreShape(frets, parsed, tuning, countBits(notes & chordNotes), innerMutes);
+      const shapeScore = scoreShape(frets, parsed, tuning, countBits(notes & chordNotes), innerMutes, lightStrumming);
       if (shapeScore + BARRE_BONUS < worstKept) return;
       const score = shapeScore + scoreFingering(frets, numStrings);
       if (score > 0 && score >= worstKept) {
@@ -474,7 +477,8 @@ function scoreShape(
   parsed: ParsedChord,
   tuning: number[],
   distinctNotes: number,
-  innerMutes: number
+  innerMutes: number,
+  lightStrumming: boolean
 ): number {
   let minFret = Infinity;
   let maxFret = 0;
@@ -500,24 +504,25 @@ function scoreShape(
   let score = 100 + Math.round((distinctNotes / parsed.targetPitchClasses.length) * 120);
 
   // The right note in the bass, or an inversion
-  score += lowest % 12 === parsed.bassPitchClass ? 90 : 30;
+  score += lowest % 12 === parsed.bassPitchClass && !lightStrumming ? 90 : 30;
 
   // Short stretches, low on the neck
-  if (maxFret > 0) {
+  if (maxFret === 0 && lightStrumming) minFret = 0;
+  if (minFret !== Infinity) {
     const span = maxFret - minFret;
     score += fewStrings ? Math.max(-20, (4 - span) * 10) : (4 - span) * 20;
-    score += Math.max(0, (12 - minFret) * 4);
+    score += Math.max(0, (12 - minFret) * (lightStrumming ? 7 : 4));
   }
 
   // Closed 4-string chop chord / movable shape
-  if (frets.length === 4 && open === 0 && muted === 0) score += 60;
+  if (!lightStrumming && frets.length === 4 && open === 0 && muted === 0) score += 60;
 
   // Open strings help near the nut, but are awkward to mix with notes higher up the neck
   const fretsPastOpenPosition = Math.max(0, maxFret - 4);
   score += open * (fretsPastOpenPosition === 0 ? 25 : -10 * fretsPastOpenPosition);
 
   // Sounding strings are good, muted ones bad, and worse between sounding ones
-  return score + (frets.length - muted) * 15 - muted * 15 - innerMutes * 35;
+  return score + (frets.length - muted) * 15 - muted * (lightStrumming ? 60 : 15) - innerMutes * 35;
 }
 
 /**
@@ -568,6 +573,7 @@ function computeVoicingMetadata(
     else tags.push('Closed Voicing');
   }
   if (barres.length > 0) tags.push('Barre Chord');
+  if (!pitchClasses.includes(parsed.rootPitchClass)) tags.push('No Root');
   if (bassPitchClass === parsed.rootPitchClass) tags.push('Root in Bass');
   else if (parsed.targetPitchClasses.includes(bassPitchClass)) tags.push('Inverted Bass');
   else tags.push('Slash Bass');

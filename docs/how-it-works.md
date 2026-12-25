@@ -49,6 +49,8 @@ A slash chord adds a rule: the note after the slash must be the lowest. If it is
 
 "Lowest" means the lowest *pitch*, not the first string. On a ukulele or a banjo the first string is one of the high ones.
 
+On ukulele a chord with more notes than strings, such as a 9th, may leave out the root. C9 is then `0 2 0 1`: G, D, E and B♭. Players do this all the time, and the singer or bass supplies the C.
+
 ### Working out the fingers
 
 The shape alone does not say whether four fingers can hold it, so the library assigns them:
@@ -76,6 +78,8 @@ Because this is the slowest step, a shape is first scored without it. If even th
 | Index-finger barre | 35 |
 | Each other finger lying flat | −20 |
 | Fingering not playable | −500 or more |
+
+A ukulele is scored a little differently. No bass note is preferred, as its strings are all high. Staying low on the neck counts for more (7 points per fret), muting a string costs 60, and there is no bonus for pressing all four strings.
 
 For C major on guitar the best are:
 
@@ -178,7 +182,7 @@ For live playing, where the rest of the song is not known, `getVoiceLedVoicing` 
 
 - **The weights are opinions.** The guitar ones have been checked against standard shapes; the keyboard ones have not been tested with listeners or against published voicings.
 - **The cost of a guitar chord change is a guess.** It has been checked by eye on common progressions, not against what players do. It ignores tempo and style.
-- **Progressions on four-string instruments can sit too high on the neck.** For `C Am F G` on ukulele it goes up to the 7th fret, because the scoring favours shapes with every string pressed.
-- **Guitar shapes always include the root.** Players often leave it to the bass, above all on ukulele.
+- **Other four-string instruments have had less attention.** The bonus for pressing every string suits mandolin, but may push the others too high on the neck.
+- **Shapes always include the root, except on ukulele.** Guitarists often leave it to the bass player.
 - **Fingering is by rule.** It does not know hand sizes, or that frets are closer together higher up. A thumb over the neck is not considered.
 - **Keyboard distance is one-sided.** Each new note looks for its nearest old one, so two notes may claim the same one, and an old note that nobody follows costs nothing.

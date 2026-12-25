@@ -24,6 +24,11 @@ export interface InstrumentConfig {
   maxSpan: number;
   defaultTuning: string;
   tunings: Record<string, TuningInfo>;
+  /**
+   * For a ukulele: no string is a real bass, all are strummed, low positions are preferred, and a chord with more
+   * notes than there are strings may leave out its root
+   */
+  lightStrumming?: boolean;
 }
 
 export const INSTRUMENT_CONFIGS: Record<InstrumentName, InstrumentConfig> = {
@@ -147,6 +152,7 @@ export const INSTRUMENT_CONFIGS: Record<InstrumentName, InstrumentConfig> = {
     fretsOnChord: 5,
     maxFrets: 15,
     maxSpan: 5,
+    lightStrumming: true,
     defaultTuning: 'standard',
     tunings: {
       standard: {

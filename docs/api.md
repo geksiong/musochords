@@ -33,7 +33,7 @@ Results are cached. You get a copy, so changing it is safe.
 | `noteNames` | one per string, with octave; `'X'` if muted |
 | `pitchClasses` | one per string; −1 if muted |
 | `inversionLabel` | such as `'Root Position'` or `'Inversion (Slash E)'` |
-| `tags` | any of `'Open Position'`, `'Chop Chord'`, `'Closed Voicing'`, `'Barre Chord'`, `'Root in Bass'`, `'Inverted Bass'`, `'Slash Bass'`, `'Compact Reach'` |
+| `tags` | any of `'Open Position'`, `'Chop Chord'`, `'Closed Voicing'`, `'Barre Chord'`, `'No Root'`, `'Root in Bass'`, `'Inverted Bass'`, `'Slash Bass'`, `'Compact Reach'` |
 
 For the single best voicing, take the highest score:
 

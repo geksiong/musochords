@@ -67,7 +67,7 @@ Note names are spelled to suit the chord: E♭ minor is `Eb Gb Bb`, and `C7b9` h
 ## Known limits
 
 - Keyboard: a plain major or minor chord may be voiced with an added 9th, even in the default style. `root_position` does not do this.
-- Fretted instruments: every voicing has the notes that define the chord, such as the 3rd and 7th. If an instrument and tuning have no playable voicing with all of them, incomplete ones are returned instead; compare `pitchClasses` with `parseChordInfo(…).essentialPitchClasses` to tell.
+- Fretted instruments: every voicing has the notes that define the chord, such as the 3rd and 7th. The exception is ukulele, where a chord with more notes than strings, such as a 9th, may leave out its root (tagged `No Root`). If an instrument and tuning have no playable voicing with all of them, incomplete ones are returned instead; compare `pitchClasses` with `parseChordInfo(…).essentialPitchClasses` to tell.
 
 ## Development
 
