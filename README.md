@@ -5,7 +5,7 @@ Chord voicings for guitar and other fretted instruments, and for keyboard. It wo
 ## Fretted instruments
 
 ```ts
-import { generateChordVoicings, INSTRUMENT_CONFIGS } from 'musochords';
+import { generateChordVoicings, INSTRUMENT_CONFIGS, noteNameToMidi } from 'musochords';
 
 const [first] = generateChordVoicings('guitar', 'C', 'maj7');
 first.frets;    // one per string, in the order of the tuning; -1 = muted, 0 = open
@@ -13,11 +13,24 @@ first.fingers;  // 0 = none, 1 = index … 4 = little finger
 first.barres;   // frets with an index-finger barre; another finger given twice covers those strings flat
 
 generateChordVoicings('guitar', 'D', 'm', 'dadgad', 8);  // tuning, most voicings to return
+generateChordVoicings('guitar', 'A', 'm7/G');            // slash chord; '/E' for a major one
 ```
 
 The best-scoring voicings are picked, then listed from the lowest position on the neck to the highest. Each has its `score`. Shapes near the nut, with open strings and the root in the bass, score best; mixing open strings with high frets scores badly.
 
 Instruments: guitar, bass, bass5, ukulele, mandolin, banjo, bouzouki, cavaquinho, charango. `INSTRUMENT_CONFIGS` has their tunings, and `CHORD_FORMULAS` the chord types.
+
+A tuning can also be the MIDI note of each open string, for up to 9 strings. This covers a capo, or a 7-string guitar:
+
+```ts
+const { midi } = INSTRUMENT_CONFIGS.guitar.tunings.standard;
+generateChordVoicings('guitar', 'D', 'major', midi.map(note => note + 2));  // capo at the 2nd fret; frets count from it
+
+const sevenString = ['B1', 'E2', 'A2', 'D3', 'G3', 'B3', 'E4'].map(name => noteNameToMidi(name)!);
+generateChordVoicings('guitar', 'E', 'm', sevenString);
+```
+
+For a 12-string guitar use the normal tuning, as its strings are pressed in pairs.
 
 `computeFingersAndBarres(frets, strings)` works out the fingering of a shape from elsewhere, such as a chord database.
 
@@ -48,7 +61,6 @@ Note names are spelled to suit the chord: E♭ minor is `Eb Gb Bb`, and `C7b9` h
 ## Known limits
 
 - Keyboard: a plain major or minor chord may be voiced with an added 9th, even in the default style. `root_position` does not do this.
-- Fretted instruments: slash chords are not supported.
 - Fretted instruments: every voicing has the notes that define the chord, such as the 3rd and 7th. If an instrument and tuning have no playable voicing with all of them, incomplete ones are returned instead; compare `pitchClasses` with `parseChordInfo(…).essentialPitchClasses` to tell.
 
 ## Development

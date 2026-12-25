@@ -35,7 +35,7 @@ it('reads every note name', () => {
 
 it('does not take 6/9 for a slash chord', () => {
   expect(parseChordDetails('C6/9')).toMatchObject({ isSlash: false, intervals: [0, 4, 7, 9, 14] });
-  expect(parseChordDetails('C6/9/E')?.recognized).toBe(false);
+  expect(parseChordDetails('C6/9/E')).toMatchObject({ isSlash: true, bassRoot: 'E', recognized: true });
 });
 
 it('says when a chord type is not recognized', () => {

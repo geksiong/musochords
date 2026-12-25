@@ -1,5 +1,5 @@
-import { INSTRUMENT_CONFIGS, type InstrumentConfig, type InstrumentName, type TuningInfo } from './instruments.js';
-import { normalizeKey, parsePitchClass, spellChordNote, tidyNoteName, withOctave } from './notes.js';
+import { INSTRUMENT_CONFIGS, type InstrumentConfig, type InstrumentName } from './instruments.js';
+import { normalizeKey, parsePitchClass, spellChordNote, splitBass, tidyNoteName, withOctave } from './notes.js';
 import { CHORD_FORMULAS, normalizeSuffix } from './chords.js';
 
 export interface GeneratedPosition {
@@ -25,13 +25,21 @@ export interface ParsedChord {
   targetPitchClasses: number[];
   essentialPitchClasses: number[];
   noteNames: string[];
+  /** The bass note, which in a slash chord such as C/Bb may not be one of the chord's */
+  bassRoot: string;
+  bassPitchClass: number;
+  isSlash: boolean;
   /** false if the key or suffix was not understood; C and major are used in their place */
   recognized: boolean;
 }
 
+/**
+ * Looks up a chord. The suffix may end in a bass note: "m7/G", or "/E" for a major chord.
+ */
 export function parseChordInfo(key: string, suffix: string): ParsedChord {
+  const [type, bass] = splitBass(suffix);
   const normKey = normalizeKey(key);
-  const normSuffix = normalizeSuffix(suffix);
+  const normSuffix = normalizeSuffix(type);
   const pitchClass = parsePitchClass(key);
   const rootOffset = pitchClass ?? 0;
 
@@ -57,6 +65,9 @@ export function parseChordInfo(key: string, suffix: string): ParsedChord {
     targetPitchClasses,
     essentialPitchClasses,
     noteNames,
+    bassRoot: bass ?? spelledRoot,
+    bassPitchClass: (bass === null ? null : parsePitchClass(bass)) ?? rootOffset,
+    isSlash: bass !== null,
     recognized: pitchClass !== null && knownSuffix,
   };
 }
@@ -94,6 +105,8 @@ function compareCandidates(a: Candidate, b: Candidate): number {
 
 const HIGHEST_POSITION = 12;
 const MAX_FINGERS = 4;
+// Each string makes the search several times longer: 9 can take half a second
+const MAX_STRINGS = 9;
 
 /**
  * Tries every playable combination of frets, one hand position at a time, and returns the best.
@@ -101,12 +114,13 @@ const MAX_FINGERS = 4;
  */
 function findBestVoicings(
   inst: InstrumentConfig,
-  tuning: TuningInfo,
+  tuning: number[],
   parsed: ParsedChord,
   complete: boolean,
   limit: number
 ): Candidate[] {
-  const { strings: numStrings, maxSpan, maxFrets } = inst;
+  const { maxSpan, maxFrets } = inst;
+  const numStrings = tuning.length;
   const minSounding = numStrings >= 6 ? 3 : 2;
 
   // Sets of pitch classes are kept as bits, which makes them quick to combine
@@ -114,7 +128,9 @@ function findBestVoicings(
   const chordNotes = parsed.targetPitchClasses.reduce((set, pc) => set | bit(pc), 0);
   const essentials = parsed.essentialPitchClasses.map(bit);
   const allEssentials = essentials.reduce((set, b) => set | b, 0);
-  const required = bit(parsed.rootPitchClass) | (complete ? allEssentials : 0);
+  const bass = parsed.isSlash ? bit(parsed.bassPitchClass) : 0;
+  const required = bit(parsed.rootPitchClass) | bass | (complete ? allEssentials : 0);
+  const playable = chordNotes | bass;
 
   let found: Candidate[] = [];
   let worstKept = 0;
@@ -129,11 +145,11 @@ function findBestVoicings(
   const frets: number[] = new Array(numStrings).fill(-1);
 
   for (let position = 1; position <= HIGHEST_POSITION; position++) {
-    // For each string, the frets within reach that give a chord note
-    const options: number[][] = tuning.midi.map(open => {
-      const list = chordNotes & bit(open % 12) ? [0] : [];
+    // For each string, the frets within reach that give a chord note or the bass note
+    const options: number[][] = tuning.map(open => {
+      const list = playable & bit(open % 12) ? [0] : [];
       for (let f = position; f <= Math.min(position + maxSpan, maxFrets); f++) {
-        if (chordNotes & bit((open + f) % 12)) list.push(f);
+        if (playable & bit((open + f) % 12)) list.push(f);
       }
       return list;
     });
@@ -142,7 +158,7 @@ function findBestVoicings(
     const notesFrom: number[] = new Array(numStrings + 1).fill(0);
     const positionFretFrom: boolean[] = new Array(numStrings + 1).fill(false);
     for (let s = numStrings - 1; s >= 0; s--) {
-      notesFrom[s] = options[s].reduce((set, f) => set | bit((tuning.midi[s] + f) % 12), notesFrom[s + 1]);
+      notesFrom[s] = options[s].reduce((set, f) => set | bit((tuning[s] + f) % 12), notesFrom[s + 1]);
       positionFretFrom[s] = positionFretFrom[s + 1] || options[s].includes(position);
     }
 
@@ -166,7 +182,7 @@ function findBestVoicings(
         for (const f of options[s]) {
           frets[s] = f;
           search(
-            s + 1, notes | bit((tuning.midi[s] + f) % 12), sounding + 1, 0, mutes,
+            s + 1, notes | bit((tuning[s] + f) % 12), sounding + 1, 0, mutes,
             f > 0 ? Math.min(minFret, f) : minFret, Math.max(maxFret, f)
           );
         }
@@ -176,13 +192,14 @@ function findBestVoicings(
       let distinctFrets = 0;
       for (const f of frets) if (f > 0) distinctFrets |= 1 << (f - position);
       if (countBits(distinctFrets) > MAX_FINGERS) return;
+      if (bass && !hasBass(frets, tuning, parsed)) return;
       if (!complete) {
         const count = essentials.filter(b => notes & b).length;
         if (count === essentials.length || count < Math.min(2, essentials.length)) return;
       }
 
       // Working out the fingering is slow, so skip it if the best it could give is too low
-      const shapeScore = scoreShape(frets, parsed, tuning, countBits(notes), innerMutes);
+      const shapeScore = scoreShape(frets, parsed, tuning, countBits(notes & chordNotes), innerMutes);
       if (shapeScore + BARRE_BONUS < worstKept) return;
       const score = shapeScore + scoreFingering(frets, numStrings);
       if (score > 0 && score >= worstKept) {
@@ -196,6 +213,16 @@ function findBestVoicings(
   return found.sort(compareCandidates).slice(0, limit);
 }
 
+/**
+ * Whether the bass note of a slash chord is the lowest one. If it is not a note of the chord, it
+ * must not be anywhere else either.
+ */
+function hasBass(frets: number[], tuning: number[], { bassPitchClass, targetPitchClasses }: ParsedChord): boolean {
+  if (lowestMidi(frets, tuning) % 12 !== bassPitchClass) return false;
+  return targetPitchClasses.includes(bassPitchClass)
+    || frets.filter((f, s) => f >= 0 && (tuning[s] + f) % 12 === bassPitchClass).length === 1;
+}
+
 function countBits(n: number): number {
   let count = 0;
   for (; n; n &= n - 1) count++;
@@ -204,29 +231,36 @@ function countBits(n: number): number {
 
 /**
  * Generates voicings of a chord for a fretted instrument: the best-scoring ones, listed from the
- * lowest position on the neck to the highest
+ * lowest position on the neck to the highest.
+ *
+ * The suffix may end in a bass note, e.g. "m7/G". The tuning is the name of one of the instrument's
+ * tunings, or the MIDI note of each open string, for up to 9 strings.
  */
 export function generateChordVoicings(
   instrumentName: InstrumentName = 'guitar',
   key: string = 'C',
   suffix: string = 'major',
-  tuningKey?: string,
+  tuning?: string | number[],
   maxVoicings: number = 32
 ): GeneratedPosition[] {
   const inst = INSTRUMENT_CONFIGS[instrumentName] || INSTRUMENT_CONFIGS['guitar'];
-  const tuning = inst.tunings[tuningKey ?? inst.defaultTuning] || inst.tunings[inst.defaultTuning];
+  const midi = Array.isArray(tuning)
+    ? tuning
+    : (inst.tunings[tuning ?? inst.defaultTuning] || inst.tunings[inst.defaultTuning]).midi;
+  if (midi.length < 1 || midi.length > MAX_STRINGS || !midi.every(note => Number.isInteger(note) && note >= 0)) {
+    throw new RangeError(`A tuning needs a MIDI note number for each string, for 1 to ${MAX_STRINGS} strings`);
+  }
   const parsed = parseChordInfo(key, suffix);
 
-  const numStrings = inst.strings;
 
-  const cacheKey = `${instrumentName}_${tuningKey}_${key}_${suffix}_${maxVoicings}`;
+  const cacheKey = `${instrumentName}_${midi}_${key}_${suffix}_${maxVoicings}`;
   const cached = voicingCache.get(cacheKey);
   if (cached) return cached.map(copyPosition);
 
   // Voicings without some essential note are used only if there is no complete one
-  let topCandidates = findBestVoicings(inst, tuning, parsed, true, maxVoicings);
+  let topCandidates = findBestVoicings(inst, midi, parsed, true, maxVoicings);
   if (topCandidates.length === 0) {
-    topCandidates = findBestVoicings(inst, tuning, parsed, false, maxVoicings);
+    topCandidates = findBestVoicings(inst, midi, parsed, false, maxVoicings);
   }
 
   // Helper for sorting by fretted position from lowest to highest
@@ -254,11 +288,11 @@ export function generateChordVoicings(
 
   // Convert to final GeneratedPosition format
   const result: GeneratedPosition[] = topCandidates.map(c => {
-    const fingering = computeFingersAndBarres(c.frets, numStrings);
+    const fingering = computeFingersAndBarres(c.frets, midi.length);
     const { noteNames, pitchClasses, inversionLabel, tags, fretSpan } = computeVoicingMetadata(
       c.frets,
       fingering.barres,
-      tuning,
+      midi,
       parsed
     );
 
@@ -418,8 +452,8 @@ export function computeFingersAndBarres(frets: number[], numStrings: number): Fi
 /**
  * The lowest note that sounds. On a high-G ukulele or a banjo it is not on the first string.
  */
-function lowestMidi(frets: number[], tuning: TuningInfo): number {
-  return Math.min(...frets.flatMap((f, i) => (f >= 0 ? [tuning.midi[i] + f] : [])));
+function lowestMidi(frets: number[], tuning: number[]): number {
+  return Math.min(...frets.flatMap((f, i) => (f >= 0 ? [tuning[i] + f] : [])));
 }
 
 const BARRE_BONUS = 35;
@@ -438,7 +472,7 @@ function scoreFingering(frets: number[], numStrings: number): number {
 function scoreShape(
   frets: number[],
   parsed: ParsedChord,
-  tuning: TuningInfo,
+  tuning: number[],
   distinctNotes: number,
   innerMutes: number
 ): number {
@@ -453,7 +487,7 @@ function scoreShape(
       muted++;
       continue;
     }
-    lowest = Math.min(lowest, tuning.midi[i] + f);
+    lowest = Math.min(lowest, tuning[i] + f);
     if (f === 0) open++;
     else {
       minFret = Math.min(minFret, f);
@@ -465,8 +499,8 @@ function scoreShape(
   // Coverage of the chord's notes
   let score = 100 + Math.round((distinctNotes / parsed.targetPitchClasses.length) * 120);
 
-  // Root in the bass, or an inversion
-  score += lowest % 12 === parsed.rootPitchClass ? 90 : 30;
+  // The right note in the bass, or an inversion
+  score += lowest % 12 === parsed.bassPitchClass ? 90 : 30;
 
   // Short stretches, low on the neck
   if (maxFret > 0) {
@@ -492,7 +526,7 @@ function scoreShape(
 function computeVoicingMetadata(
   frets: number[],
   barres: number[],
-  tuning: TuningInfo,
+  tuning: number[],
   parsed: ParsedChord
 ): {
   noteNames: string[];
@@ -501,13 +535,14 @@ function computeVoicingMetadata(
   tags: string[];
   fretSpan: number;
 } {
-  const spell = (pc: number) => parsed.noteNames[parsed.targetPitchClasses.indexOf(pc)];
+  const spell = (pc: number) => (parsed.isSlash && pc === parsed.bassPitchClass ? parsed.bassRoot
+    : parsed.noteNames[parsed.targetPitchClasses.indexOf(pc)]);
   const noteNames: string[] = [];
   const pitchClasses: number[] = [];
 
   frets.forEach((f, i) => {
     if (f >= 0) {
-      const midi = tuning.midi[i] + f;
+      const midi = tuning[i] + f;
       noteNames.push(withOctave(spell(midi % 12), midi));
       pitchClasses.push(midi % 12);
     } else {
@@ -521,7 +556,9 @@ function computeVoicingMetadata(
   let inversionLabel = 'Root Position';
   if (bassPitchClass !== parsed.rootPitchClass) {
     const bassNoteName = spell(bassPitchClass);
-    inversionLabel = `Inversion (Slash ${bassNoteName})`;
+    inversionLabel = parsed.targetPitchClasses.includes(bassPitchClass)
+      ? `Inversion (Slash ${bassNoteName})`
+      : `Slash ${bassNoteName}`;
   }
 
   const tags: string[] = [];
@@ -532,7 +569,8 @@ function computeVoicingMetadata(
   }
   if (barres.length > 0) tags.push('Barre Chord');
   if (bassPitchClass === parsed.rootPitchClass) tags.push('Root in Bass');
-  else tags.push('Inverted Bass');
+  else if (parsed.targetPitchClasses.includes(bassPitchClass)) tags.push('Inverted Bass');
+  else tags.push('Slash Bass');
 
   const fretted = frets.filter(f => f > 0);
   const fretSpan = fretted.length > 0 ? Math.max(...fretted) - Math.min(...fretted) : 0;

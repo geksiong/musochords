@@ -1,5 +1,5 @@
 import { CHORD_FORMULAS, normalizeSuffix } from './chords.js';
-import { normalizeKey, parsePitchClass, spellChordNote, tidyNoteName, withOctave } from './notes.js';
+import { normalizeKey, parsePitchClass, spellChordNote, splitBass, tidyNoteName, withOctave } from './notes.js';
 
 export type PianoVoicingStyle =
   | 'smooth_voice_leading'  // Optimal voice-leading minimizing motion between previous and next chord
@@ -66,18 +66,7 @@ export function parseChordDetails(chordName: string): ParsedChordDetails | null 
   if (!chordName || !chordName.trim()) return null;
   const raw = chordName.trim();
 
-  let mainPart = raw;
-  let bassPart = '';
-  const slashIdx = raw.indexOf('/');
-  if (slashIdx !== -1) {
-    // What follows the slash is not always a bass note, e.g. 6/9
-    const match = raw.substring(slashIdx + 1)
-      .match(/^(?:[A-G](?:##|𝄪|x|bb|𝄫|#|♯|b|♭)?|[a-g](?:##|𝄪|x|bb|𝄫|#|♯|b|♭)?$)/);
-    if (match) {
-      mainPart = raw.substring(0, slashIdx);
-      bassPart = match[0];
-    }
-  }
+  const [mainPart, bassPart] = splitBass(raw);
 
   const rootMatch = mainPart.match(/^([A-Ga-g](?:##|𝄪|x|bb|𝄫|#|♯|b|♭)?)(.*)$/);
   if (!rootMatch) return null;
@@ -88,7 +77,7 @@ export function parseChordDetails(chordName: string): ParsedChordDetails | null 
 
   const normalizedRoot = normalizeKey(root);
   const rootPitchClass = parsePitchClass(root) ?? 0;
-  const bassRoot = bassPart ? tidyNoteName(bassPart) : root;
+  const bassRoot = bassPart ?? root;
   const bassPitchClass = parsePitchClass(bassRoot) ?? rootPitchClass;
 
   const type = normalizeSuffix(suffix);

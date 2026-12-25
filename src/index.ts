@@ -1,4 +1,4 @@
-export { NOTES, ROOT_OFFSETS, midiToNoteName, normalizeKey } from './notes.js';
+export { NOTES, ROOT_OFFSETS, midiToNoteName, normalizeKey, noteNameToMidi } from './notes.js';
 export {
   INSTRUMENT_CONFIGS, type InstrumentConfig, type InstrumentName, type TuningInfo,
 } from './instruments.js';

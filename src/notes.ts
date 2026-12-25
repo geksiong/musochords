@@ -82,3 +82,26 @@ export function tidyNoteName(note: string): string {
   return note[0].toUpperCase() + note.slice(1)
     .replace(/♯/g, '#').replace(/♭/g, 'b').replace(/x|𝄪/g, '##').replace(/𝄫/g, 'bb');
 }
+
+/**
+ * Splits off the bass note of a slash chord: "Am7/G" gives ["Am7", "G"]. What follows a slash
+ * is not always a bass note, e.g. in "C6/9"; then the bass is null.
+ */
+export function splitBass(chord: string): [string, string | null] {
+  const slash = chord.lastIndexOf('/');
+  const accidental = '(?:##|x|𝄪|bb|𝄫|#|♯|b|♭)?';
+  const bass = slash === -1 ? null
+    : chord.slice(slash + 1).match(new RegExp(`^(?:[A-G]${accidental}|[a-g]${accidental}$)`));
+  return bass ? [chord.slice(0, slash), tidyNoteName(bass[0])] : [chord, null];
+}
+
+/**
+ * MIDI number of a note name with its octave: "C4" is 60. Null if it is not one.
+ */
+export function noteNameToMidi(name: string): number | null {
+  const match = name.match(/^(.+?)(-?\d+)$/);
+  if (!match || parsePitchClass(match[1]) === null) return null;
+  const note = tidyNoteName(match[1]);
+  const accidental = [...note.slice(1)].reduce((sum, a) => sum + ACCIDENTALS[a], 0);
+  return (Number(match[2]) + 1) * 12 + ROOT_OFFSETS[note[0]] + accidental;
+}
