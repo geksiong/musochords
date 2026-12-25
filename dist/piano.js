@@ -1,0 +1,561 @@
+import { CHORD_FORMULAS, normalizeSuffix } from './chords.js';
+import { normalizeKey, parsePitchClass, spellChordNote, splitBass, tidyNoteName, withOctave } from './notes.js';
+export function calculateVoiceLeadingDistance(v1, v2) {
+    const upper1 = v1.upperNotes;
+    const upper2 = v2.upperNotes;
+    let totalDistance = 0;
+    for (const p2 of upper2) {
+        let minDist = 999;
+        for (const p1 of upper1) {
+            const dist = Math.abs(p2 - p1);
+            if (dist < minDist)
+                minDist = dist;
+        }
+        totalDistance += minDist;
+    }
+    return totalDistance;
+}
+// Every other recognized suffix is 'extended'
+const QUALITIES = {
+    'major': 'major', 'minor': 'minor', '7': 'dominant7', 'maj7': 'major7', 'm7': 'minor7',
+    'dim': 'diminished', 'dim7': 'diminished7', 'm7b5': 'halfDiminished', 'aug': 'augmented',
+    'sus2': 'sus2', 'sus4': 'sus4', '5': 'power',
+};
+export function parseChordDetails(chordName) {
+    if (!chordName || !chordName.trim())
+        return null;
+    const raw = chordName.trim();
+    const [mainPart, bassPart] = splitBass(raw);
+    const rootMatch = mainPart.match(/^([A-Ga-g](?:##|𝄪|x|bb|𝄫|#|♯|b|♭)?)(.*)$/);
+    if (!rootMatch)
+        return null;
+    const plain = (text) => text.replace(/♯/g, '#').replace(/♭/g, 'b');
+    const root = tidyNoteName(rootMatch[1]);
+    const suffix = plain(rootMatch[2]);
+    const normalizedRoot = normalizeKey(root);
+    const rootPitchClass = parsePitchClass(root) ?? 0;
+    const bassRoot = bassPart ?? root;
+    const bassPitchClass = parsePitchClass(bassRoot) ?? rootPitchClass;
+    const type = normalizeSuffix(suffix);
+    const recognized = Object.hasOwn(CHORD_FORMULAS, type);
+    const quality = recognized ? QUALITIES[type] ?? 'extended' : 'unknown';
+    // On keyboard the 11th is left out of a 13th chord, where it would clash with the 3rd
+    const intervals = CHORD_FORMULAS[recognized ? type : 'major'].intervals
+        .filter(i => !(type === '13' && i === 17));
+    const colorTones = quality !== 'extended' ? []
+        : type === 'mmaj7' ? [11]
+            : intervals.filter(i => i === 9 || i > 11);
+    return {
+        raw,
+        root,
+        normalizedRoot,
+        rootPitchClass,
+        suffix,
+        bassRoot,
+        bassPitchClass,
+        isSlash: !!bassPart,
+        quality,
+        intervals,
+        colorTones,
+        recognized
+    };
+}
+/**
+ * Generates an extensive collection of piano candidate voicings for a given chord
+ */
+export function generatePianoVoicingCandidates(chordName, preferredStyle) {
+    const details = parseChordDetails(chordName);
+    if (!details) {
+        // Fallback: simple C major voicing
+        return [{
+                chordName: chordName || 'C',
+                root: 'C',
+                suffix: '',
+                bassNote: 48, // C3
+                upperNotes: [60, 64, 67], // C4, E4, G4
+                allNotes: [48, 60, 64, 67],
+                noteNames: ['C3', 'C4', 'E4', 'G4'],
+                label: 'Root Position',
+                style: 'root_position',
+                centerOfGravity: 63.67,
+                inversion: 'root'
+            }];
+    }
+    const { root: rootName, bassRoot, rootPitchClass, bassPitchClass, quality, intervals } = details;
+    // Determine low bass note (in octave 2 or 3: MIDI 36 to 53)
+    // Low interval rule: C2 (36) to F3 (53)
+    let baseBass = 36 + bassPitchClass;
+    if (baseBass < 36)
+        baseBass += 12;
+    if (baseBass > 50)
+        baseBass -= 12; // keep bass in warm, clear range 36..48
+    const spell = (midi) => withOctave(midi % 12 === bassPitchClass ? bassRoot : spellChordNote(rootName, intervals, midi % 12), midi);
+    const candidates = [];
+    const addCandidate = (upperPitches, label, style, inversion, customBass) => {
+        const bass = customBass ?? baseBass;
+        // Filter and sort upper notes
+        const upper = Array.from(new Set(upperPitches)).sort((a, b) => a - b);
+        // Ensure all upper notes fall within playable keyboard span (MIDI 45 to 88)
+        if (upper.some(n => n < 45 || n > 88))
+            return;
+        if (upper.length === 0)
+            return;
+        // Check low interval limit: don't put 3rds or dense intervals below MIDI 48
+        if (upper[0] < 48 && upper.length > 1 && (upper[1] - upper[0] <= 4))
+            return;
+        const all = [bass, ...upper].sort((a, b) => a - b);
+        const meanUpper = upper.reduce((sum, p) => sum + p, 0) / upper.length;
+        const noteNames = all.map(spell);
+        candidates.push({
+            chordName,
+            root: rootName,
+            suffix: details.suffix,
+            bassNote: bass,
+            upperNotes: upper,
+            allNotes: all,
+            noteNames,
+            label,
+            style,
+            centerOfGravity: meanUpper,
+            inversion: inversion || 'root'
+        });
+    };
+    // Base pitch classes of chord tones
+    const chordPCs = intervals.map(i => (rootPitchClass + i) % 12);
+    const rootPC = rootPitchClass;
+    const thirdPC = chordPCs[1] ?? (rootPC + 4) % 12;
+    const fifthPC = chordPCs[2] ?? (rootPC + 7) % 12;
+    const seventhPC = chordPCs.length >= 4 ? chordPCs[3] : undefined;
+    // Build voicings across octaves 3, 4, 5
+    // --- 1. TRIADS (Major, Minor, Diminished, Augmented, Sus2, Sus4) ---
+    if (quality === 'major' || quality === 'minor' || quality === 'diminished' || quality === 'augmented' || quality === 'sus2' || quality === 'sus4' || quality === 'power' || quality === 'unknown') {
+        for (let oct = 3; oct <= 5; oct++) {
+            const r = (oct + 1) * 12 + rootPC;
+            let t = (oct + 1) * 12 + thirdPC;
+            if (t < r)
+                t += 12; // ensure 3rd is above root in root octave
+            let f = (oct + 1) * 12 + fifthPC;
+            if (f < r)
+                f += 12; // ensure 5th is above root in root octave
+            // A. Close Triad Inversions
+            // Root Position: [R, 3, 5]
+            addCandidate([r, t, f], 'Root Position (Close)', 'close_inversions', 'root');
+            addCandidate([r, t, f], 'Root Position', 'root_position', 'root');
+            // 1st Inversion: [3, 5, R+12]
+            addCandidate([t, f, r + 12], '1st Inversion (Close)', 'close_inversions', '1st');
+            addCandidate([t, f, r + 12], '1st Inversion (Smooth)', 'smooth_voice_leading', '1st');
+            // 2nd Inversion: [5, R+12, 3+12]
+            addCandidate([f, r + 12, t + 12], '2nd Inversion (Close)', 'close_inversions', '2nd');
+            addCandidate([f, r + 12, t + 12], '2nd Inversion (Smooth)', 'smooth_voice_leading', '2nd');
+            // B. Open / Spread / Drop-2 Voicings (Lush, expansive piano sound)
+            // Open 10th Spread: [R, 5, 3+12] (e.g. C4 - G4 - E5)
+            addCandidate([r, f, t + 12], 'Open 10th Spread', 'pop_open_spread', 'open');
+            addCandidate([r, f, t + 12], 'Smooth Open Triad', 'smooth_voice_leading', 'open');
+            // Spread 2nd Inv: [5, 3+12, R+12] (e.g. G3 - E4 - C5)
+            addCandidate([f - 12, t, r + 12], 'Spread 2nd Inversion', 'pop_open_spread', '2nd');
+            addCandidate([f - 12, t, r + 12], 'Smooth Spread 2nd', 'smooth_voice_leading', '2nd');
+            // Spread 1st Inv: [3, R+12, 5+12] (e.g. E3 - C4 - G4)
+            addCandidate([t - 12, r, f], 'Spread 1st Inversion', 'pop_open_spread', '1st');
+            // C. Rich 4-Voice Contemporary Pop Piano Voicings (Doubled root or 5th for harmonic warmth)
+            // Full 4-Voice: [R, 5, R+12, 3+12] (e.g. C4 - G4 - C5 - E5)
+            addCandidate([r, f, r + 12, t + 12], '4-Voice Pop Spread', 'pop_open_spread', 'open');
+            addCandidate([r, f, r + 12, t + 12], 'Smooth 4-Voice Pop', 'smooth_voice_leading', 'open');
+            // Full 4-Voice 2nd Inv: [5, R+12, 3+12, 5+12] (e.g. G3 - C4 - E4 - G4)
+            addCandidate([f - 12, r, t, f], '4-Voice 2nd Inversion', 'pop_open_spread', '2nd');
+            addCandidate([f - 12, r, t, f], 'Smooth 4-Voice 2nd', 'smooth_voice_leading', '2nd');
+            // Add9 Contemporary Color Triad (if major or minor): [3, 5, 9, R+12]
+            if (quality === 'major' || quality === 'minor' || quality === 'unknown') {
+                const nine = (oct + 1) * 12 + ((rootPC + 2) % 12) + (rootPC + 2 >= 12 ? 12 : 0);
+                addCandidate([t, f, nine, r + 12], 'Color Add9 Voicing', 'lush_jazz_drop2', 'open');
+                addCandidate([t, f, nine, r + 12], 'Smooth Add9', 'smooth_voice_leading', 'open');
+            }
+        }
+    }
+    // --- 2. SEVENTH & EXTENDED CHORDS (7, maj7, m7, m7b5, dim7, 9, 11, 13, etc.) ---
+    else {
+        // The note that names a 9th, 11th or 13th chord, or an altered one, has to be heard. The bass
+        // already has the root, so a 9th takes the place of the root in the right hand; an 11th or
+        // 13th takes the place of the 5th.
+        const highest = intervals[intervals.length - 1];
+        const definingNinth = intervals.length >= 5 && highest < 17 ? highest : undefined;
+        const definingUpper = highest >= 17 ? highest : undefined;
+        const defining = definingNinth ?? definingUpper;
+        const ninth = intervals.find(i => i >= 13 && i <= 15) ?? 14;
+        const topName = definingNinth === undefined ? 'R' : '9';
+        const fifthName = definingUpper === undefined ? '5' : definingUpper === 17 || definingUpper === 18 ? '11' : '13';
+        const addSeventh = (pitches, ...rest) => {
+            if (defining === undefined || pitches.some(p => (p - rootPC - defining) % 12 === 0)) {
+                addCandidate(pitches, ...rest);
+            }
+        };
+        for (let oct = 3; oct <= 5; oct++) {
+            const root = (oct + 1) * 12 + rootPC;
+            const r = definingNinth === undefined ? root : root + ninth - 12;
+            let t = (oct + 1) * 12 + thirdPC;
+            if (t < root)
+                t += 12;
+            let fifth = (oct + 1) * 12 + fifthPC;
+            if (fifth < root)
+                fifth += 12;
+            const f = definingUpper === undefined ? fifth : root + definingUpper - 12;
+            let s = seventhPC !== undefined ? ((oct + 1) * 12 + seventhPC) : (root + 10);
+            if (s < root)
+                s += 12;
+            // Root position keeps every note and adds the defining one on top (a ♭13 replaces the 5th)
+            const stack = defining === undefined
+                ? [root, t, fifth, s]
+                : [root, t, ...(defining === 20 ? [] : [fifth]), s, root + defining];
+            // A. Standard 4-Way Close Inversions
+            // Close Root: [R, 3, 5, 7]
+            addSeventh(stack, 'Root Position 7th', 'root_position', 'root');
+            addSeventh(stack, 'Close 7th (Root)', 'close_inversions', 'root');
+            // Close 1st Inv: [3, 5, 7, R+12]
+            addSeventh([t, f, s, r + 12], '1st Inversion 7th', 'close_inversions', '1st');
+            addSeventh([t, f, s, r + 12], 'Smooth 1st Inv 7th', 'smooth_voice_leading', '1st');
+            // Close 2nd Inv: [5, 7, R+12, 3+12]
+            addSeventh([f, s, r + 12, t + 12], '2nd Inversion 7th', 'close_inversions', '2nd');
+            addSeventh([f, s, r + 12, t + 12], 'Smooth 2nd Inv 7th', 'smooth_voice_leading', '2nd');
+            // Close 3rd Inv: [7, R+12, 3+12, 5+12]
+            addSeventh([s, r + 12, t + 12, f + 12], '3rd Inversion 7th', 'close_inversions', '3rd');
+            addSeventh([s, r + 12, t + 12, f + 12], 'Smooth 3rd Inv 7th', 'smooth_voice_leading', '3rd');
+            // B. Drop-2 Voicings (Quintessential lush, open jazz/broadway piano voicing)
+            // Drop-2 from Close Root: [5-12, R, 3, 7] -> [5, R, 3, 7] (e.g. G3 - C4 - E4 - B4)
+            addSeventh([f - 12, r, t, s], 'Drop-2 Root Position', 'lush_jazz_drop2', 'open');
+            addSeventh([f - 12, r, t, s], 'Smooth Drop-2 (Root)', 'smooth_voice_leading', 'open');
+            // Drop-2 from 1st Inv: [7-12, 3, 5, R+12] -> (e.g. B3 - E4 - G4 - C5)
+            addSeventh([s - 12, t, f, r + 12], 'Drop-2 1st Inversion', 'lush_jazz_drop2', '1st');
+            addSeventh([s - 12, t, f, r + 12], 'Smooth Drop-2 (1st Inv)', 'smooth_voice_leading', '1st');
+            // Drop-2 from 2nd Inv: [R, 5, 7, 3+12] -> (e.g. C4 - G4 - B4 - E5)
+            addSeventh([r, f, s, t + 12], 'Drop-2 2nd Inversion', 'lush_jazz_drop2', '2nd');
+            addSeventh([r, f, s, t + 12], 'Smooth Drop-2 (2nd Inv)', 'smooth_voice_leading', '2nd');
+            // Drop-2 from 3rd Inv: [3, 7, R+12, 5+12] -> (e.g. E3 - B3 - C4 - G4 or E4 - B4 - C5 - G5)
+            addSeventh([t - 12, s - 12, r, f], 'Drop-2 3rd Inversion', 'lush_jazz_drop2', '3rd');
+            addSeventh([t - 12, s - 12, r, f], 'Smooth Drop-2 (3rd Inv)', 'smooth_voice_leading', '3rd');
+            addSeventh([t, s, r + 12, f + 12], 'Drop-2 3rd Inversion (High)', 'lush_jazz_drop2', '3rd');
+            // C. Bill Evans Rootless Keyboard Voicings (Type A & Type B with 9ths/extensions)
+            // Type A: [3, 5, 7, 9] or [3, 7, 9, 5] (3rd on bottom, e.g. E3 - G3 - B3 - D4 or E4 - A4 - B4 - D5)
+            const nineNote = root + ninth - 12;
+            addSeventh([t, f, s, nineNote + 12], `Type A Rootless (3-${fifthName}-7-9)`, 'lush_jazz_drop2', 'rootless');
+            addSeventh([t, f, s, nineNote + 12], 'Smooth Jazz Type A', 'smooth_voice_leading', 'rootless');
+            addSeventh([t - 12, f - 12, s - 12, nineNote], 'Type A Rootless (Mid)', 'lush_jazz_drop2', 'rootless');
+            addSeventh([t - 12, f - 12, s - 12, nineNote], 'Smooth Jazz Type A (Mid)', 'smooth_voice_leading', 'rootless');
+            // Type B: [7, 9, 3, 5] or [7, 3, 5, 9] (7th on bottom, e.g. B3 - D4 - E4 - G4)
+            addSeventh([s - 12, nineNote, t, f], `Type B Rootless (7-9-3-${fifthName})`, 'lush_jazz_drop2', 'rootless');
+            addSeventh([s - 12, nineNote, t, f], 'Smooth Jazz Type B', 'smooth_voice_leading', 'rootless');
+            addSeventh([s, nineNote + 12, t + 12, f + 12], 'Type B Rootless (High)', 'lush_jazz_drop2', 'rootless');
+            // D. Shell & Guide Tone Voicings (Clean, spacious 3-voice right hand)
+            // [3, 7, R+12] or [3, 7, 9]
+            addSeventh([t, s, r + 12], `Guide-Tone Shell (3-7-${topName})`, 'lush_jazz_drop2', 'open');
+            addSeventh([t, s, r + 12], 'Smooth Guide Tone', 'smooth_voice_leading', 'open');
+            addSeventh([s - 12, t, r + 12], `Guide-Tone Shell (7-3-${topName})`, 'lush_jazz_drop2', 'open');
+            addSeventh([s - 12, t, r + 12], 'Smooth Guide Tone (7-3)', 'smooth_voice_leading', 'open');
+            // E. Pop 4-Voice Open 7th: [R, 5, 7, 3+12]
+            addSeventh([r, f, s, t + 12], 'Pop Open 7th Spread', 'pop_open_spread', 'open');
+            addSeventh([r, f, s, t + 12], 'Smooth Pop 7th', 'smooth_voice_leading', 'open');
+        }
+    }
+    // Deduplicate candidate voicings by unique sorted pitch list
+    const uniqueMap = new Map();
+    for (const c of candidates) {
+        const key = `${c.bassNote}_${c.upperNotes.join(',')}_${c.style}`;
+        if (!uniqueMap.has(key)) {
+            uniqueMap.set(key, c);
+        }
+    }
+    const result = Array.from(uniqueMap.values());
+    return result.length > 0 ? result : [
+        {
+            chordName,
+            root: rootName,
+            suffix: details.suffix,
+            bassNote: baseBass,
+            upperNotes: [baseBass + 12, baseBass + 16, baseBass + 19],
+            allNotes: [baseBass, baseBass + 12, baseBass + 16, baseBass + 19],
+            noteNames: [baseBass, baseBass + 12, baseBass + 16, baseBass + 19].map(spell),
+            label: 'Root Position',
+            style: 'root_position',
+            centerOfGravity: baseBass + 15.67,
+            inversion: 'root'
+        }
+    ];
+}
+/**
+ * Calculates transition cost between two candidate voicings
+ * Lower cost = smoother, more harmonious voice leading
+ */
+export function calculateVoiceLeadingCost(vPrev, vCurr, style = 'smooth_voice_leading') {
+    let cost = 0;
+    const prevUpper = vPrev.upperNotes;
+    const currUpper = vCurr.upperNotes;
+    // 1. Voice Matching & Distance (Minimal voice travel)
+    // For each voice in currUpper, find the closest voice in prevUpper
+    let totalDistance = 0;
+    let maxSingleVoiceJump = 0;
+    let sharedCommonTones = 0;
+    let stepMovements = 0;
+    for (const pCurr of currUpper) {
+        let minDist = 999;
+        for (const pPrev of prevUpper) {
+            const dist = Math.abs(pCurr - pPrev);
+            if (dist < minDist) {
+                minDist = dist;
+            }
+            if (pCurr === pPrev) {
+                sharedCommonTones++;
+            }
+        }
+        totalDistance += minDist * minDist; // quadratic penalty for larger jumps
+        if (minDist > maxSingleVoiceJump)
+            maxSingleVoiceJump = minDist;
+        if (minDist === 1 || minDist === 2)
+            stepMovements++;
+    }
+    cost += totalDistance * 1.5;
+    // Golden Rule 1: Common Tone Retention (Major bonus)
+    cost -= sharedCommonTones * 35;
+    // Golden Rule 2: Stepwise Motion (1 or 2 semitones)
+    cost -= stepMovements * 18;
+    // Severe penalty for big jumps in individual voice lines
+    if (maxSingleVoiceJump >= 4) {
+        cost += (maxSingleVoiceJump - 3) * 20;
+    }
+    if (maxSingleVoiceJump >= 7) {
+        cost += (maxSingleVoiceJump - 6) * 45;
+    }
+    // 2. Center of Gravity (Register Balance)
+    // Ideal keyboard sweet spot center of gravity is around Middle C to F#4 (MIDI 60 to 66)
+    const idealCenter = 63; // Eb4
+    const centerDiff = Math.abs(vCurr.centerOfGravity - idealCenter);
+    cost += centerDiff * 1.2;
+    // Penalize big jumps in center of gravity between chords
+    const cogJump = Math.abs(vCurr.centerOfGravity - vPrev.centerOfGravity);
+    cost += cogJump * 2.5;
+    // 3. Bass Motion
+    // Smooth bass intervals (stepwise or fourths/fifths) are natural; avoid octave bouncing
+    const bassJump = Math.abs(vCurr.bassNote - vPrev.bassNote);
+    if (bassJump === 0) {
+        cost -= 15; // Pedal bass bonus
+    }
+    else if (bassJump <= 2) {
+        cost -= 10; // Stepwise bass bonus
+    }
+    else if (bassJump === 5 || bassJump === 7) {
+        cost -= 5; // 4th/5th standard cycle
+    }
+    else if (bassJump > 7) {
+        cost += (bassJump - 7) * 8; // penalty for wide bass leaps
+    }
+    // Keep bass in sweet foundation range (MIDI 36..48)
+    if (vCurr.bassNote < 36)
+        cost += (36 - vCurr.bassNote) * 15;
+    if (vCurr.bassNote > 50)
+        cost += (vCurr.bassNote - 50) * 15;
+    // 4. Style Preferences
+    if (style === 'smooth_voice_leading') {
+        // Heavily reward smoothness and common tones
+        if (vCurr.style === 'smooth_voice_leading')
+            cost -= 10;
+    }
+    else if (style === 'lush_jazz_drop2') {
+        if (vCurr.style === 'lush_jazz_drop2')
+            cost -= 25;
+        if (vCurr.label.includes('Drop-2') || vCurr.label.includes('Rootless'))
+            cost -= 20;
+    }
+    else if (style === 'pop_open_spread') {
+        if (vCurr.style === 'pop_open_spread')
+            cost -= 25;
+        if (vCurr.label.includes('Spread') || vCurr.label.includes('4-Voice'))
+            cost -= 20;
+    }
+    else if (style === 'close_inversions') {
+        if (vCurr.style === 'close_inversions')
+            cost -= 20;
+    }
+    else if (style === 'root_position') {
+        if (vCurr.style === 'root_position')
+            cost -= 35;
+    }
+    return cost;
+}
+/**
+ * Optimizes an entire chord progression using Dynamic Programming (Viterbi Search)
+ * Takes into account both forward and cyclic (wrap-around) transitions for seamless accompaniment loops.
+ */
+export function solveProgressionVoicings(chordSequence, style = 'smooth_voice_leading') {
+    // Filter out empty entries while preserving chord indices
+    const validEntries = [];
+    chordSequence.forEach((ch, idx) => {
+        if (ch && ch.trim()) {
+            validEntries.push({ chord: ch.trim(), origIndex: idx });
+        }
+    });
+    if (validEntries.length === 0)
+        return [];
+    if (validEntries.length === 1) {
+        const candidates = generatePianoVoicingCandidates(validEntries[0].chord);
+        const chosen = selectBestIsolatedVoicing(candidates, style);
+        return [chosen];
+    }
+    // Pre-generate candidate voicings for each chord in the sequence
+    const stages = validEntries.map(entry => {
+        const allCandidates = generatePianoVoicingCandidates(entry.chord);
+        // Filter candidates by style if strictly requested, but ensure fallback
+        if (style === 'root_position') {
+            const rootOnly = allCandidates.filter(c => c.style === 'root_position');
+            return rootOnly.length > 0 ? rootOnly : allCandidates;
+        }
+        return allCandidates;
+    });
+    const N = stages.length;
+    // The cost of every change between neighbouring chords, by [previous][current]. Stage 0 has the
+    // change from the last chord back to the first. Songs repeat, so each pair is worked out once.
+    const costsByPair = new Map();
+    const costs = stages.map((stage, i) => {
+        const prev = (i + N - 1) % N;
+        const pair = `${validEntries[prev].chord}\n${validEntries[i].chord}`;
+        let table = costsByPair.get(pair);
+        if (!table) {
+            table = stages[prev].map(vPrev => stage.map(vCurr => calculateVoiceLeadingCost(vPrev, vCurr, style)));
+            costsByPair.set(pair, table);
+        }
+        return table;
+    });
+    // Viterbi search. A loop has to end where it began, so it is run from each starting voicing.
+    let globalBestVoicings = [];
+    let globalMinCost = Infinity;
+    for (let start = 0; start < stages[0].length; start++) {
+        // best[j] = min cost to reach candidate j of the current stage; parent[i][j] = the one before it
+        let best = new Array(stages[0].length).fill(Infinity);
+        best[start] = Math.abs(stages[0][start].centerOfGravity - 63) * 0.8;
+        const parent = [[]];
+        for (let i = 1; i < N; i++) {
+            const next = new Array(stages[i].length).fill(Infinity);
+            parent[i] = new Array(stages[i].length).fill(-1);
+            for (let k = 0; k < best.length; k++) {
+                if (best[k] === Infinity)
+                    continue;
+                const row = costs[i][k];
+                for (let j = 0; j < next.length; j++) {
+                    const total = best[k] + row[j];
+                    if (total < next[j]) {
+                        next[j] = total;
+                        parent[i][j] = k;
+                    }
+                }
+            }
+            best = next;
+        }
+        for (let j = 0; j < best.length; j++) {
+            const total = best[j] + costs[0][j][start];
+            if (total >= globalMinCost)
+                continue;
+            globalMinCost = total;
+            const path = new Array(N);
+            for (let i = N - 1, node = j; i >= 0; i--) {
+                path[i] = stages[i][node];
+                node = parent[i][node];
+            }
+            globalBestVoicings = path;
+        }
+    }
+    // Fallback if loop search didn't complete
+    if (globalBestVoicings.length === 0) {
+        globalBestVoicings = stages.map(st => selectBestIsolatedVoicing(st, style));
+    }
+    return globalBestVoicings;
+}
+/**
+ * Selects the most balanced standalone voicing when no progression context exists
+ */
+export function selectBestIsolatedVoicing(candidates, style = 'smooth_voice_leading') {
+    if (candidates.length === 0) {
+        return {
+            chordName: 'C',
+            root: 'C',
+            suffix: '',
+            bassNote: 48,
+            upperNotes: [60, 64, 67],
+            allNotes: [48, 60, 64, 67],
+            noteNames: ['C3', 'C4', 'E4', 'G4'],
+            label: 'Root Position',
+            style: 'root_position',
+            centerOfGravity: 63.67
+        };
+    }
+    let best = candidates[0];
+    let minCost = Infinity;
+    for (const c of candidates) {
+        let cost = 0;
+        // Sweet spot center of gravity around Middle C to F#4 (MIDI 60..66)
+        cost += Math.abs(c.centerOfGravity - 63) * 3;
+        // Bass note in comfortable range
+        cost += Math.abs(c.bassNote - 40) * 1.5;
+        // Prefer styled voicings
+        if (style === 'lush_jazz_drop2' && c.style === 'lush_jazz_drop2')
+            cost -= 20;
+        if (style === 'pop_open_spread' && c.style === 'pop_open_spread')
+            cost -= 20;
+        if (style === 'close_inversions' && c.style === 'close_inversions')
+            cost -= 15;
+        if (style === 'root_position' && c.style === 'root_position')
+            cost -= 30;
+        if (cost < minCost) {
+            minCost = cost;
+            best = c;
+        }
+    }
+    return best;
+}
+/**
+ * Context-aware voice leading resolver for real-time chord playback
+ */
+export function getVoiceLedVoicing(chordName, prevVoicing, nextChordName, style = 'smooth_voice_leading') {
+    const candidates = generatePianoVoicingCandidates(chordName);
+    if (!candidates || candidates.length === 0) {
+        return selectBestIsolatedVoicing(candidates, style);
+    }
+    if (!prevVoicing && !nextChordName) {
+        return selectBestIsolatedVoicing(candidates, style);
+    }
+    // If we have nextChordName, also generate next candidates to evaluate forward voice leading
+    const nextCandidates = nextChordName ? generatePianoVoicingCandidates(nextChordName) : null;
+    let best = candidates[0];
+    let minCost = Infinity;
+    for (const c of candidates) {
+        let cost = 0;
+        if (prevVoicing) {
+            cost += calculateVoiceLeadingCost(prevVoicing, c, style);
+        }
+        else {
+            cost += Math.abs(c.centerOfGravity - 63) * 2;
+        }
+        if (nextCandidates && nextCandidates.length > 0) {
+            // Find min cost to any viable next candidate
+            let minNextCost = Infinity;
+            for (const n of nextCandidates) {
+                const nCost = calculateVoiceLeadingCost(c, n, style);
+                if (nCost < minNextCost)
+                    minNextCost = nCost;
+            }
+            cost += minNextCost * 0.8; // include anticipated next chord voice leading!
+        }
+        if (cost < minCost) {
+            minCost = cost;
+            best = c;
+        }
+    }
+    return best;
+}
+/**
+ * Returns clean voiced MIDI note numbers for a chord with optional voice leading context
+ */
+export function getVoicedMidiNotes(chordName, options) {
+    let prevVoicing = options?.prevVoicing;
+    if (!prevVoicing && options?.prevChord) {
+        prevVoicing = selectBestIsolatedVoicing(generatePianoVoicingCandidates(options.prevChord), options.style);
+    }
+    const voicing = getVoiceLedVoicing(chordName, prevVoicing, options?.nextChord, options?.style || 'smooth_voice_leading');
+    return voicing.allNotes;
+}
+//# sourceMappingURL=piano.js.map
