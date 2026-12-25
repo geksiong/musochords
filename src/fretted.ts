@@ -1,4 +1,4 @@
-import { INSTRUMENT_CONFIGS, type InstrumentName, type TuningInfo } from './instruments.js';
+import { INSTRUMENT_CONFIGS, type InstrumentConfig, type InstrumentName, type TuningInfo } from './instruments.js';
 import { normalizeKey, parsePitchClass, spellChordNote, tidyNoteName, withOctave } from './notes.js';
 import { CHORD_FORMULAS, normalizeSuffix } from './chords.js';
 
@@ -78,9 +78,133 @@ function copyPosition(p: GeneratedPosition): GeneratedPosition {
   };
 }
 
+interface Candidate {
+  frets: number[];
+  score: number;
+  lowestWindow: number; // the lowest position of the hand that reaches every fret
+}
+
+/** Best score first; equal scores go by position, then by the frets from the first string on */
+function compareCandidates(a: Candidate, b: Candidate): number {
+  if (a.score !== b.score) return b.score - a.score;
+  if (a.lowestWindow !== b.lowestWindow) return a.lowestWindow - b.lowestWindow;
+  const i = a.frets.findIndex((f, s) => f !== b.frets[s]);
+  return i === -1 ? 0 : a.frets[i] - b.frets[i];
+}
+
+const HIGHEST_POSITION = 12;
+const MAX_FINGERS = 4;
+
 /**
- * Main Algorithmic Chord Generator Engine
- * Fast sliding-window combinatorial generator with playability heuristics
+ * Tries every playable combination of frets, one hand position at a time, and returns the best.
+ * `complete` asks for voicings with all essential notes; without it, for those lacking some.
+ */
+function findBestVoicings(
+  inst: InstrumentConfig,
+  tuning: TuningInfo,
+  parsed: ParsedChord,
+  complete: boolean,
+  limit: number
+): Candidate[] {
+  const { strings: numStrings, maxSpan, maxFrets } = inst;
+  const minSounding = numStrings >= 6 ? 3 : 2;
+
+  // Sets of pitch classes are kept as bits, which makes them quick to combine
+  const bit = (pc: number) => 1 << pc;
+  const chordNotes = parsed.targetPitchClasses.reduce((set, pc) => set | bit(pc), 0);
+  const essentials = parsed.essentialPitchClasses.map(bit);
+  const allEssentials = essentials.reduce((set, b) => set | b, 0);
+  const required = bit(parsed.rootPitchClass) | (complete ? allEssentials : 0);
+
+  let found: Candidate[] = [];
+  let worstKept = 0;
+  const keep = (candidate: Candidate) => {
+    found.push(candidate);
+    if (found.length >= limit * 4) {
+      found = found.sort(compareCandidates).slice(0, limit);
+      worstKept = found[limit - 1]?.score ?? 0;
+    }
+  };
+
+  const frets: number[] = new Array(numStrings).fill(-1);
+
+  for (let position = 1; position <= HIGHEST_POSITION; position++) {
+    // For each string, the frets within reach that give a chord note
+    const options: number[][] = tuning.midi.map(open => {
+      const list = chordNotes & bit(open % 12) ? [0] : [];
+      for (let f = position; f <= Math.min(position + maxSpan, maxFrets); f++) {
+        if (chordNotes & bit((open + f) % 12)) list.push(f);
+      }
+      return list;
+    });
+
+    // What the strings from s on can still add
+    const notesFrom: number[] = new Array(numStrings + 1).fill(0);
+    const positionFretFrom: boolean[] = new Array(numStrings + 1).fill(false);
+    for (let s = numStrings - 1; s >= 0; s--) {
+      notesFrom[s] = options[s].reduce((set, f) => set | bit((tuning.midi[s] + f) % 12), notesFrom[s + 1]);
+      positionFretFrom[s] = positionFretFrom[s + 1] || options[s].includes(position);
+    }
+
+    const search = (
+      s: number, notes: number, sounding: number, mutesSinceLast: number, innerMutes: number,
+      minFret: number, maxFret: number
+    ) => {
+      if (((notes | notesFrom[s]) & required) !== required) return;
+      if (sounding + numStrings - s < minSounding) return;
+      // A shape is counted once, in the position of its lowest fret. All-open shapes count in
+      // the first position, and those above the highest position in that one.
+      if (minFret !== position && !positionFretFrom[s]) {
+        if (minFret === Infinity ? s === numStrings && position > 1 : position < HIGHEST_POSITION) return;
+      }
+
+      if (s < numStrings) {
+        frets[s] = -1;
+        search(s + 1, notes, sounding, mutesSinceLast + 1, innerMutes, minFret, maxFret);
+        const mutes = sounding === 0 ? 0 : innerMutes + mutesSinceLast;
+        if (mutes > 1) return; // Too choppy
+        for (const f of options[s]) {
+          frets[s] = f;
+          search(
+            s + 1, notes | bit((tuning.midi[s] + f) % 12), sounding + 1, 0, mutes,
+            f > 0 ? Math.min(minFret, f) : minFret, Math.max(maxFret, f)
+          );
+        }
+        return;
+      }
+
+      let distinctFrets = 0;
+      for (const f of frets) if (f > 0) distinctFrets |= 1 << (f - position);
+      if (countBits(distinctFrets) > MAX_FINGERS) return;
+      if (!complete) {
+        const count = essentials.filter(b => notes & b).length;
+        if (count === essentials.length || count < Math.min(2, essentials.length)) return;
+      }
+
+      // Working out the fingering is slow, so skip it if the best it could give is too low
+      const shapeScore = scoreShape(frets, parsed, tuning, countBits(notes), innerMutes);
+      if (shapeScore + BARRE_BONUS < worstKept) return;
+      const score = shapeScore + scoreFingering(frets, numStrings);
+      if (score > 0 && score >= worstKept) {
+        keep({ frets: [...frets], score, lowestWindow: Math.max(1, maxFret - maxSpan) });
+      }
+    };
+
+    search(0, 0, 0, 0, 0, Infinity, 0);
+  }
+
+  return found.sort(compareCandidates).slice(0, limit);
+}
+
+function countBits(n: number): number {
+  let count = 0;
+  for (; n; n &= n - 1) count++;
+  return count;
+}
+
+/**
+ * Generates voicings of a chord for a fretted instrument: the best-scoring ones, listed from the
+ * lowest position on the neck to the highest
  */
 export function generateChordVoicings(
   instrumentName: InstrumentName = 'guitar',
@@ -94,137 +218,16 @@ export function generateChordVoicings(
   const parsed = parseChordInfo(key, suffix);
 
   const numStrings = inst.strings;
-  const maxSpan = inst.maxSpan;
-  const maxFrets = inst.maxFrets;
 
-  const cacheKey = `${instrumentName}_${tuningKey}_${key}_${suffix}_${maxSpan}_${maxVoicings}`;
+  const cacheKey = `${instrumentName}_${tuningKey}_${key}_${suffix}_${maxVoicings}`;
   const cached = voicingCache.get(cacheKey);
   if (cached) return cached.map(copyPosition);
 
-  const candidates: { frets: number[]; baseFret: number; barres: number[]; score: number }[] = [];
-  // Voicings without some essential note, used only if there is no complete one
-  const incomplete: typeof candidates = [];
-
-  // Generate for sliding base fret windows B from 1 to 12
-  for (let B = 1; B <= 12; B++) {
-    const stringCandidates: number[][] = [];
-
-    for (let s = 0; s < numStrings; s++) {
-      const openMidi = tuning.midi[s];
-      const openPitchClass = openMidi % 12;
-      const options: number[] = [];
-
-      // Muted string (-1) is always a potential option
-      options.push(-1);
-
-      // Open string (0) if open note belongs to chord
-      if (parsed.targetPitchClasses.includes(openPitchClass)) {
-        options.push(0);
-      }
-
-      // Fretted notes in window [B, B + maxSpan]
-      for (let f = B; f <= Math.min(B + maxSpan, maxFrets); f++) {
-        const fretPitchClass = (openMidi + f) % 12;
-        if (parsed.targetPitchClasses.includes(fretPitchClass)) {
-          options.push(f);
-        }
-      }
-
-      stringCandidates.push(options);
-    }
-
-    // Backtracking combinations search across strings
-    function search(sIndex: number, currentFrets: number[]) {
-      if (sIndex === numStrings) {
-        // Validate fret combination
-        const fretted = currentFrets.filter(f => f > 0);
-        const sounding = currentFrets.filter(f => f >= 0);
-
-        // Need at least 2 sounding strings (3 for guitar)
-        if (sounding.length < (numStrings >= 6 ? 3 : 2)) return;
-
-        // Fret span check
-        if (fretted.length > 0) {
-          const minFret = Math.min(...fretted);
-          const maxFret = Math.max(...fretted);
-          if (maxFret - minFret > maxSpan) return;
-        }
-
-        // Distinct frets count check (max 4 fingers)
-        const distinctFrets = new Set(fretted).size;
-        if (distinctFrets > 4) return;
-
-        // Check if mandatory root and essential pitch classes are present
-        const soundingPitchClasses = currentFrets
-          .map((f, idx) => (f >= 0 ? (tuning.midi[idx] + f) % 12 : -1))
-          .filter(pc => pc >= 0);
-
-        const hasRoot = soundingPitchClasses.includes(parsed.rootPitchClass);
-        if (!hasRoot) return; // Root is required
-
-        // Check essential pitch classes (e.g. 3rd, 7th)
-        let essentialCount = 0;
-        for (const epc of parsed.essentialPitchClasses) {
-          if (soundingPitchClasses.includes(epc)) essentialCount++;
-        }
-        if (essentialCount < Math.min(2, parsed.essentialPitchClasses.length)) return;
-
-        // Mute gap check: disallow string muted in between sounding strings if too fragmented
-        let firstSounding = -1;
-        let lastSounding = -1;
-        for (let i = 0; i < numStrings; i++) {
-          if (currentFrets[i] >= 0) {
-            if (firstSounding === -1) firstSounding = i;
-            lastSounding = i;
-          }
-        }
-        let innerMutes = 0;
-        for (let i = firstSounding; i <= lastSounding; i++) {
-          if (currentFrets[i] === -1) innerMutes++;
-        }
-        if (innerMutes > 1) return; // Ignore choppy voicings
-
-        // Calculate score & barres
-        const frettedInSearch = currentFrets.filter(f => f > 0);
-        const effectiveBaseFret = frettedInSearch.length > 0 ? Math.min(...frettedInSearch) : 1;
-
-        const { score, barres } = scoreVoicing(currentFrets, effectiveBaseFret, parsed, tuning, numStrings);
-        if (score > 0) {
-          const complete = essentialCount === parsed.essentialPitchClasses.length;
-          (complete ? candidates : incomplete).push({
-            frets: [...currentFrets],
-            baseFret: effectiveBaseFret,
-            barres,
-            score,
-          });
-        }
-        return;
-      }
-
-      for (const fretOpt of stringCandidates[sIndex]) {
-        currentFrets.push(fretOpt);
-        search(sIndex + 1, currentFrets);
-        currentFrets.pop();
-      }
-    }
-
-    search(0, []);
+  // Voicings without some essential note are used only if there is no complete one
+  let topCandidates = findBestVoicings(inst, tuning, parsed, true, maxVoicings);
+  if (topCandidates.length === 0) {
+    topCandidates = findBestVoicings(inst, tuning, parsed, false, maxVoicings);
   }
-
-  // Deduplicate fret combinations
-  const uniqueMap = new Map<string, { frets: number[]; baseFret: number; barres: number[]; score: number }>();
-  for (const c of candidates.length > 0 ? candidates : incomplete) {
-    const keyStr = c.frets.join(',');
-    if (!uniqueMap.has(keyStr) || uniqueMap.get(keyStr)!.score < c.score) {
-      uniqueMap.set(keyStr, c);
-    }
-  }
-
-  // Sort candidates by score descending to pick top quality voicings first
-  const sortedByScore = Array.from(uniqueMap.values()).sort((a, b) => b.score - a.score);
-
-  // Take top candidates
-  const topCandidates = sortedByScore.slice(0, maxVoicings);
 
   // Helper for sorting by fretted position from lowest to highest
   const getMinFretPos = (frets: number[]) => {
@@ -254,7 +257,6 @@ export function generateChordVoicings(
     const fingering = computeFingersAndBarres(c.frets, numStrings);
     const { noteNames, pitchClasses, inversionLabel, tags, fretSpan } = computeVoicingMetadata(
       c.frets,
-      c.baseFret,
       fingering.barres,
       tuning,
       parsed
@@ -420,87 +422,68 @@ function lowestMidi(frets: number[], tuning: TuningInfo): number {
   return Math.min(...frets.flatMap((f, i) => (f >= 0 ? [tuning.midi[i] + f] : [])));
 }
 
+const BARRE_BONUS = 35;
+
 /**
- * Score a voicing candidate based on musical correctness, pitch coverage, and physical playability
+ * Score the fingering of a voicing: at most BARRE_BONUS
  */
-function scoreVoicing(
+function scoreFingering(frets: number[], numStrings: number): number {
+  const { barres, isPractical, penalty } = computeFingersAndBarres(frets, numStrings);
+  return (barres.length > 0 ? BARRE_BONUS : 0) - penalty - (isPractical ? 0 : 300);
+}
+
+/**
+ * Score a voicing on its notes, bass and position on the neck, leaving out the fingering
+ */
+function scoreShape(
   frets: number[],
-  windowBaseFret: number,
   parsed: ParsedChord,
   tuning: TuningInfo,
-  numStrings: number
-): { score: number; barres: number[] } {
-  let score = 100;
-
-  const fingering = computeFingersAndBarres(frets, numStrings);
-  score -= fingering.penalty;
-  if (!fingering.isPractical) {
-    score -= 300; // Filter out impractical voicings
-  }
-
-  const fretted = frets.filter(f => f > 0);
-  const soundingIndices = frets.map((f, i) => (f >= 0 ? i : -1)).filter(i => i >= 0);
-  const soundingPitchClasses = soundingIndices.map(i => (tuning.midi[i] + frets[i]) % 12);
-
-  // 1. Coverage of chord pitch classes
-  const uniqueSoundingPC = new Set(soundingPitchClasses);
-  const coveredTargetCount = Array.from(uniqueSoundingPC).filter(pc =>
-    parsed.targetPitchClasses.includes(pc)
-  ).length;
-
-  const coverageRatio = coveredTargetCount / parsed.targetPitchClasses.length;
-  score += Math.round(coverageRatio * 120);
-
-  // 2. Bass note analysis
-  const lowestPitchClass = lowestMidi(frets, tuning) % 12;
-
-  if (lowestPitchClass === parsed.rootPitchClass) {
-    score += 90; // Root position bonus!
-  } else {
-    score += 30; // Inversion
-  }
-
-  // 3. Physical ergonomics & fret span
-  if (fretted.length > 0) {
-    const minFret = Math.min(...fretted);
-    const maxFret = Math.max(...fretted);
-    const span = maxFret - minFret;
-    if (numStrings <= 4) {
-      score += Math.max(-20, (4 - span) * 10);
-    } else {
-      score += (4 - span) * 20;
+  distinctNotes: number,
+  innerMutes: number
+): number {
+  let minFret = Infinity;
+  let maxFret = 0;
+  let lowest = Infinity;
+  let open = 0;
+  let muted = 0;
+  for (let i = 0; i < frets.length; i++) {
+    const f = frets[i];
+    if (f < 0) {
+      muted++;
+      continue;
     }
+    lowest = Math.min(lowest, tuning.midi[i] + f);
+    if (f === 0) open++;
+    else {
+      minFret = Math.min(minFret, f);
+      maxFret = Math.max(maxFret, f);
+    }
+  }
+  const fewStrings = frets.length <= 4;
 
+  // Coverage of the chord's notes
+  let score = 100 + Math.round((distinctNotes / parsed.targetPitchClasses.length) * 120);
+
+  // Root in the bass, or an inversion
+  score += lowest % 12 === parsed.rootPitchClass ? 90 : 30;
+
+  // Short stretches, low on the neck
+  if (maxFret > 0) {
+    const span = maxFret - minFret;
+    score += fewStrings ? Math.max(-20, (4 - span) * 10) : (4 - span) * 20;
     score += Math.max(0, (12 - minFret) * 4);
   }
 
-  // 4. Closed 4-string chop chord / movable shape bonus
-  if (numStrings <= 4 && frets.length === 4 && frets.every(f => f > 0)) {
-    score += 60;
-  }
+  // Closed 4-string chop chord / movable shape
+  if (frets.length === 4 && open === 0 && muted === 0) score += 60;
 
-  // 5. Open strings help near the nut, but are awkward to mix with notes higher up the neck
-  const openCount = frets.filter(f => f === 0).length;
-  const fretsPastOpenPosition = Math.max(0, Math.max(...frets) - 4);
-  score += openCount * (fretsPastOpenPosition === 0 ? 25 : -10 * fretsPastOpenPosition);
+  // Open strings help near the nut, but are awkward to mix with notes higher up the neck
+  const fretsPastOpenPosition = Math.max(0, maxFret - 4);
+  score += open * (fretsPastOpenPosition === 0 ? 25 : -10 * fretsPastOpenPosition);
 
-  // 6. Sounding string count
-  score += soundingIndices.length * 15;
-
-  // 7. Muted string penalty
-  const mutedCount = frets.filter(f => f === -1).length;
-  score -= mutedCount * 15;
-
-  // Inner muted strings penalty
-  for (let i = soundingIndices[0]; i <= soundingIndices[soundingIndices.length - 1]; i++) {
-    if (frets[i] === -1) score -= 35;
-  }
-
-  if (fingering.barres.length > 0) {
-    score += 35; // Clean barre chord bonus
-  }
-
-  return { score, barres: fingering.barres };
+  // Sounding strings are good, muted ones bad, and worse between sounding ones
+  return score + (frets.length - muted) * 15 - muted * 15 - innerMutes * 35;
 }
 
 /**
@@ -508,7 +491,6 @@ function scoreVoicing(
  */
 function computeVoicingMetadata(
   frets: number[],
-  baseFret: number,
   barres: number[],
   tuning: TuningInfo,
   parsed: ParsedChord
