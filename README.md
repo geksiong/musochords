@@ -1,0 +1,58 @@
+# musochords
+
+Chord voicings for guitar and other fretted instruments, and for keyboard. It works out notes and fingerings only: no drawing, no audio, no runtime dependencies. Extracted from musobuddy.
+
+## Fretted instruments
+
+```ts
+import { generateChordVoicings, INSTRUMENT_CONFIGS } from 'musochords';
+
+const [first] = generateChordVoicings('guitar', 'C', 'maj7');
+first.frets;    // one per string, in the order of the tuning; -1 = muted, 0 = open
+first.fingers;  // 0 = none, 1 = index … 4 = little finger
+first.barres;   // frets with a barre
+
+generateChordVoicings('guitar', 'D', 'm', 'dadgad', 8);  // tuning, most voicings to return
+```
+
+The best-scoring voicings are picked, then listed from the lowest position on the neck to the highest. Each has its `score`. Shapes near the nut, with open strings and the root in the bass, score best; mixing open strings with high frets scores badly.
+
+Instruments: guitar, bass, bass5, ukulele, mandolin, banjo, bouzouki, cavaquinho, charango. `INSTRUMENT_CONFIGS` has their tunings, and `CHORD_FORMULAS` the chord types.
+
+`computeFingersAndBarres(frets, strings)` works out the fingering of a shape from elsewhere, such as a chord database.
+
+## Keyboard
+
+```ts
+import { getVoiceLedVoicing, solveProgressionVoicings } from 'musochords';
+
+solveProgressionVoicings(['Dm7', 'G7', 'Cmaj7'], 'lush_jazz_drop2');  // a whole progression, treated as a loop
+
+const dm = getVoiceLedVoicing('Dm7');
+const g = getVoiceLedVoicing('G7', dm);  // one chord at a time, following the last
+g.bassNote; g.upperNotes; g.noteNames;   // MIDI numbers, and names
+```
+
+Styles: `smooth_voice_leading` (default), `lush_jazz_drop2`, `pop_open_spread`, `close_inversions`, `root_position`.
+
+`generatePianoVoicingCandidates(chord)` returns every voicing considered.
+
+## Chord names
+
+Both halves read chord types the same way: `CM7`, `Cmaj7` and `CΔ7` are one chord, as are `Cm7`, `Cmin7` and `C-7`. `normalizeSuffix` gives the name used in `CHORD_FORMULAS`. Roots can be any note name, including `Cb` and `E#`, in either case.
+
+A type that is not recognised is treated as major. `parseChordInfo` and `parseChordDetails` then return `recognized: false`.
+
+## Known limits
+
+- Keyboard: a plain major or minor chord may be voiced with an added 9th, even in the default style. `root_position` does not do this.
+- Fretted instruments: slash chords are not supported.
+- Fretted instruments: every voicing has the notes that define the chord, such as the 3rd and 7th. If an instrument and tuning have no playable voicing with all of them, incomplete ones are returned instead; compare `pitchClasses` with `parseChordInfo(…).essentialPitchClasses` to tell.
+
+## Development
+
+`npm test`, `npm run typecheck`, `npm run build`
+
+## License
+
+MIT, see `LICENSE`.
