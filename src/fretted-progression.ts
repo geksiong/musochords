@@ -93,7 +93,7 @@ function discomfort(voicing: GeneratedPosition): number {
 const POINTS_PER_COST = 4;
 // Voicings considered for each chord, before those with the wrong bass are left out
 const VOICINGS_PER_CHORD = 60;
-const SILENT_LOWEST_STRING = 20;
+const THIN_CHORD = 25;
 
 /** Whether the strings start with the lowest, as on a guitar, so that the bass is heard clearly */
 function hasBassStrings(instrumentName: InstrumentName, tuning?: string | number[]): boolean {
@@ -116,12 +116,12 @@ function listOptions(instrumentName: InstrumentName, key: string, suffix: string
     ? voicings.filter(v => v.pitchClasses[lowestString(v)] === bassPitchClass)
     : [];
 
-  return (rightBass.length > 0 ? rightBass : voicings).flatMap(voicing => {
-    // A silent lowest string is normal if the bass note is on the next, so most of its penalty goes
-    const score = voicing.score + (rightBass.length > 0 && lowestString(voicing) > 0 ? SILENT_LOWEST_STRING : 0);
-    return alternativeFingerings(voicing)
-      .map(option => ({ voicing: option, cost: discomfort(option) * POINTS_PER_COST - score }));
-  });
+  return (rightBass.length > 0 ? rightBass : voicings).flatMap(alternativeFingerings)
+    .map(voicing => {
+      // Fewer notes are always easier to change to, so keep the solver from thinning chords out
+      const missing = Math.max(0, voicing.frets.filter(f => f < 0).length - 2);
+      return { voicing, cost: discomfort(voicing) * POINTS_PER_COST + missing * THIN_CHORD - voicing.score };
+    });
 }
 
 /**

@@ -109,3 +109,11 @@ describe('ukulele', () => {
     expect(best('C', '9')).toMatchObject({ frets: [0, 2, 0, 1], tags: expect.arrayContaining(['No Root']) });
   });
 });
+
+it('prefers the usual guitar shapes, with the lowest strings left out where needed', () => {
+  const best = (key: string, suffix: string) => generateChordVoicings('guitar', key, suffix)
+    .reduce((a, b) => (b.score > a.score ? b : a)).frets.map(f => (f < 0 ? 'x' : f)).join('');
+  expect([['C', ''], ['D', ''], ['G', ''], ['F', ''], ['B', ''], ['Bb', ''], ['Eb', ''], ['D', 'm7'], ['A', 'm7']]
+    .map(([key, suffix]) => best(key, suffix)))
+    .toEqual(['x32010', 'xx0232', '320003', '133211', 'x24442', 'x13331', 'x68886', 'xx0211', 'x02010']);
+});

@@ -68,16 +68,19 @@ Because this is the slowest step, a shape is first scored without it. If even th
 |---|---|
 | Any shape | 100 |
 | Share of the chord's notes present | up to 120 |
-| Right note in the bass | 90, otherwise 30 |
+| Right note in the bass | 90, otherwise 30 (0 on a guitar) |
 | Small stretch | 20 per fret under 4, minus 20 per fret over (about half that on four strings) |
 | Low on the neck | 4 per fret below the 12th |
 | Each open string | 25 if nothing is above fret 4; otherwise minus 10 for each fret above it |
 | Each sounding string | 15 |
 | Each muted string | −15, and −35 more if between sounding ones |
+| Lowest string muted, on a guitar | 30, or 45 if the next is too |
 | All four strings pressed, on a four-string instrument | 60 |
 | Index-finger barre | 35 |
 | Each other finger lying flat | −20 |
 | Fingering not playable | −500 or more |
+
+Many of the usual guitar shapes leave out the lowest strings, such as `x x 0 2 3 2` for D, so muting those costs less than muting others. "Guitar" here means any instrument with six or more strings.
 
 A ukulele is scored a little differently. No bass note is preferred, as its strings are all high. Staying low on the neck counts for more (7 points per fret), muting a string costs 60, and there is no bonus for pressing all four strings.
 
@@ -85,11 +88,11 @@ For C major on guitar the best are:
 
 | Shape | Score | |
 |---|---|---|
-| `x 3 2 0 1 0` | 504 | the first C chord everyone learns |
-| `0 3 2 0 1 0` | 499 | the same with a low E: one more string, wrong bass |
+| `x 3 2 0 1 0` | 534 | the first C chord everyone learns |
+| `x 3 5 5 5 3` | 511 | the A-shape barre |
+| `x 3 2 0 1 3` | 509 | the open C with a high G |
 | `8 10 10 9 8 8` | 491 | the E-shape barre |
-| `8 7 5 5 5 8` | 483 | |
-| `x 3 5 5 5 3` | 481 | the A-shape barre |
+| `x 3 2 0 x 0` | 485 | the open C without its upper C |
 
 The 32 best are returned, listed from the nut upwards.
 
@@ -114,14 +117,14 @@ The cost of a change:
 
 Each unit is worth 4 points of the shape's own score, so an easier change never brings in a much worse shape. Fingerings that stretch, or skip a finger for no reason, cost a little extra.
 
-On instruments with five or more strings, lowest first, only shapes with the right bass note are used. Otherwise a D minor would often turn into D minor over F, just because it is nearby.
+On instruments with five or more strings, lowest first, only shapes with the right bass note are used. Otherwise a D minor would often turn into D minor over F, just because it is nearby. Shapes with more than two muted strings cost extra, because fewer notes are always easier to change to.
 
 For `C G Am F`, choosing each chord alone and choosing them together gives the same shapes, but better fingers for G. For `Bb Eb F` the shapes change too:
 
 | | B♭ | E♭ | F |
 |---|---|---|---|
-| Alone | `6 8 8 7 6 6` | `11 13 13 12 11 11` | `1 3 3 2 1 1` |
-| Together | `x 1 3 3 3 1` | `x 6 5 3 4 3` | `1 3 3 2 1 1` |
+| Alone | `x 1 3 3 3 1` | `x 6 8 8 8 6` | `1 3 3 2 1 1` |
+| Together | `x 1 3 3 3 1` | `x 6 5 3 4 3` | `x x 3 2 1 1` |
 
 ## Keyboard
 

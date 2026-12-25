@@ -503,8 +503,13 @@ function scoreShape(
   // Coverage of the chord's notes
   let score = 100 + Math.round((distinctNotes / parsed.targetPitchClasses.length) * 120);
 
-  // The right note in the bass, or an inversion
-  score += lowest % 12 === parsed.bassPitchClass && !lightStrumming ? 90 : 30;
+  // The right note in the bass, or an inversion, which is heard most clearly on a guitar
+  const isGuitar = frets.length >= 6;
+  if (lowest % 12 === parsed.bassPitchClass && !lightStrumming) score += 90;
+  else if (!isGuitar) score += 30;
+
+  // The lowest strings of a guitar are often left out, so muting them costs less
+  if (isGuitar && frets[0] < 0) score += frets[1] < 0 ? 45 : 30;
 
   // Short stretches, low on the neck
   if (maxFret === 0 && lightStrumming) minFret = 0;
