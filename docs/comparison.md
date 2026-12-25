@@ -6,7 +6,7 @@ There are several known ways to turn a chord name into something playable. This 
 
 - **Guitar:** searching and scoring is an established method. The library's version is close to CombinoChord, with stricter rules on which notes must be present and a simpler model of the hand.
 - **Keyboard:** finding the smoothest path with dynamic programming is also well known, and tonal.js now does the same. Counting the return to the start of the loop is the less usual part.
-- **Main gap:** the library does not consider the previous chord on guitar. Newer research does.
+- **Main gap:** the weights are set by hand and only lightly tested. Several of the others were checked against players, listeners or textbooks.
 
 None of the ideas is new on its own. What is useful is having both halves in one small library with no dependencies, for nine instruments and any tuning.
 
@@ -14,7 +14,7 @@ None of the ideas is new on its own. What is useful is having both halves in one
 
 | Approach | Where shapes come from | Fingers | Previous chord | Any tuning |
 |---|---|---|---|---|
-| **musochords** | search | by rule | no | yes |
+| **musochords** | search | by rule; in a progression, chosen to suit the neighbouring chords | yes, over the whole progression | yes |
 | [chords-db][db] | entered by hand | by hand | no | no |
 | [CombinoChord][combino] | search | best of several, from a table of finger stretches | no | yes |
 | [Radicioni and Lombardo][csp] | constraint solving, for exact notes from a score | part of the solution | no | not tested |
@@ -27,7 +27,7 @@ None of the ideas is new on its own. What is useful is having both halves in one
 
 **Constraint solving** answers a slightly different question: given these exact notes, how should they be fingered? It was tested on 34 chords against three expert guitarists. Every fingering it gave was playable, and its first choice matched the expert's about 67% of the time. musochords has had no test of that kind.
 
-**pcorey/chord** ranks shapes by how far they are from the previous chord, both in pitch and in finger movement. This would be a natural addition to musochords.
+**pcorey/chord** ranks shapes by how far they are from the previous chord, both in pitch and in finger movement. musochords' cost of a change is similar on the finger side but ignores pitch, and it plans the whole progression rather than the next chord.
 
 **Neural network.** d'Hooge and colleagues trained a small network on real tablature. Showing it the previous shape raised its F1 score from 0.40 to 0.72 on one dataset and from 0.38 to 0.63 on another, which is strong evidence that context matters. But 15% of its suggestions were unplayable by the authors' measure. A rule-based search can rule such shapes out, as far as its rules are right.
 
@@ -68,7 +68,7 @@ On ukulele nearly every miss has one cause: 541 of 545 shapes have no root. C9 a
 In the order I would try them:
 
 1. Allow shapes without a root, at least on ukulele.
-2. Choose guitar shapes for a whole progression, with a cost for moving the hand. The path search from the keyboard half could be reused.
+2. Test the cost of guitar chord changes against real tablature.
 3. Pair notes from both sides when measuring keyboard movement.
 4. Let the caller adjust the scoring, for example to avoid barres for beginners.
 

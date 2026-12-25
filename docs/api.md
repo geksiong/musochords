@@ -42,6 +42,23 @@ const best = generateChordVoicings('guitar', 'C').reduce((a, b) => (b.score > a.
 best.frets;  // [-1, 3, 2, 0, 1, 0]
 ```
 
+### `solveFrettedProgression(instrument, chords, tuning?)`
+
+Chooses a voicing and fingering for each chord of a progression so that the changes are easy. It is treated as a loop. Chords are given as one string each, such as `'Am7'` or `'G/B'`.
+
+Returns one `GeneratedPosition` per entry of `chords`, or `null` where the entry is blank, is not a chord name (such as `'N.C.'`) or has no playable voicing.
+
+```ts
+solveFrettedProgression('guitar', ['G', 'C', 'D']).map(v => v?.frets);
+// [[3, 2, 0, 0, 0, 3], [-1, 3, 2, 0, 1, 0], [-1, -1, 0, 2, 3, 2]]
+```
+
+The `fingers` can differ from those `generateChordVoicings` gives for the same shape, as they are chosen to suit the chords around it.
+
+### `calculateChordChangeCost(from, to)`
+
+How much work a change is for the fretting hand; 0 if nothing moves.
+
 ### `computeFingersAndBarres(frets, numStrings)`
 
 Works out the fingering of a shape from elsewhere. Returns `{ fingers, barres, isPractical, penalty }`. `isPractical` is false if it needs more than four fingers or too wide a stretch.

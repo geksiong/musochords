@@ -91,6 +91,34 @@ The 32 best are returned, listed from the nut upwards.
 
 The weights are a matter of taste, adjusted until the standard shapes came out near the top. [The comparison](comparison.md#checking-against-a-hand-made-database) tests the result against a hand-made database.
 
+### From one chord to the next
+
+The best shape for a chord on its own is not always the best one in a song. `solveFrettedProgression` takes up to 60 shapes per chord and looks for the easiest way through all of them, with [the same path search as the keyboard half](#finding-the-path).
+
+A shape can often be fingered in several ways, and the best depends on what comes next. Open G can use fingers 1, 2 and 3, or 2, 3 and 4; before C the second is easier, as it leaves the index finger over the 1st fret. So each way counts as a separate option.
+
+The cost of a change:
+
+| What | Cost |
+|---|---|
+| Finger stays on its string and fret | 0 |
+| Finger slides along its string | 0.5 |
+| Finger moves to another string | 2, plus 0.5 per string |
+| Finger moves differently from the hand | 0.5 per fret |
+| Finger is put down / lifted off | 1 / 0.5 |
+| Whole hand shifts | 2 per fret |
+
+Each unit is worth 4 points of the shape's own score, so an easier change never brings in a much worse shape. Fingerings that stretch, or skip a finger for no reason, cost a little extra.
+
+On instruments with five or more strings, lowest first, only shapes with the right bass note are used. Otherwise a D minor would often turn into D minor over F, just because it is nearby.
+
+For `C G Am F`, choosing each chord alone and choosing them together gives the same shapes, but better fingers for G. For `Bb Eb F` the shapes change too:
+
+| | B♭ | E♭ | F |
+|---|---|---|---|
+| Alone | `6 8 8 7 6 6` | `11 13 13 12 11 11` | `1 3 3 2 1 1` |
+| Together | `x 1 3 3 3 1` | `x 6 5 3 4 3` | `1 3 3 2 1 1` |
+
 ## Keyboard
 
 ### Candidates
@@ -149,7 +177,8 @@ For live playing, where the rest of the song is not known, `getVoiceLedVoicing` 
 ## Weak points
 
 - **The weights are opinions.** The guitar ones have been checked against standard shapes; the keyboard ones have not been tested with listeners or against published voicings.
-- **Guitar chords ignore each other.** Each is chosen on its own, so a progression may jump around the neck.
+- **The cost of a guitar chord change is a guess.** It has been checked by eye on common progressions, not against what players do. It ignores tempo and style.
+- **Progressions on four-string instruments can sit too high on the neck.** For `C Am F G` on ukulele it goes up to the 7th fret, because the scoring favours shapes with every string pressed.
 - **Guitar shapes always include the root.** Players often leave it to the bass, above all on ukulele.
 - **Fingering is by rule.** It does not know hand sizes, or that frets are closer together higher up. A thumb over the neck is not considered.
 - **Keyboard distance is one-sided.** Each new note looks for its nearest old one, so two notes may claim the same one, and an old note that nobody follows costs nothing.

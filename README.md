@@ -9,7 +9,7 @@ Chord voicings for guitar and other fretted instruments, and for keyboard. It wo
 ## Fretted instruments
 
 ```ts
-import { generateChordVoicings, INSTRUMENT_CONFIGS, noteNameToMidi } from 'musochords';
+import { generateChordVoicings, INSTRUMENT_CONFIGS, noteNameToMidi, solveFrettedProgression } from 'musochords';
 
 const [first] = generateChordVoicings('guitar', 'C', 'maj7');
 first.frets;    // one per string, in the order of the tuning; -1 = muted, 0 = open
@@ -18,6 +18,8 @@ first.barres;   // frets with an index-finger barre; another finger given twice 
 
 generateChordVoicings('guitar', 'D', 'm', 'dadgad', 8);  // tuning, most voicings to return
 generateChordVoicings('guitar', 'A', 'm7/G');            // slash chord; '/E' for a major one
+
+solveFrettedProgression('guitar', ['G', 'C', 'D']);      // shapes and fingers that are easy to change between
 ```
 
 The best-scoring voicings are picked, then listed from the lowest position on the neck to the highest. Each has its `score`. Shapes near the nut, with open strings and the root in the bass, score best; mixing open strings with high frets scores badly.

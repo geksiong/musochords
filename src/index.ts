@@ -7,6 +7,7 @@ export {
   computeFingersAndBarres, generateChordVoicings, parseChordInfo,
   type FingeringResult, type GeneratedPosition, type ParsedChord,
 } from './fretted.js';
+export { calculateChordChangeCost, solveFrettedProgression } from './fretted-progression.js';
 export {
   calculateVoiceLeadingCost, calculateVoiceLeadingDistance, generatePianoVoicingCandidates,
   getVoiceLedVoicing, getVoicedMidiNotes, parseChordDetails, selectBestIsolatedVoicing,

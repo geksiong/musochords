@@ -84,6 +84,14 @@ export function tidyNoteName(note: string): string {
 }
 
 /**
+ * Splits off the root of a chord name: "F#m7/E" gives ["F#", "m7/E"]. Null if there is none.
+ */
+export function splitRoot(chord: string): [string, string] | null {
+  const match = chord.match(/^([A-Ga-g](?:##|𝄪|x|bb|𝄫|#|♯|b|♭)?)(.*)$/);
+  return match && [match[1], match[2]];
+}
+
+/**
  * Splits off the bass note of a slash chord: "Am7/G" gives ["Am7", "G"]. What follows a slash
  * is not always a bass note, e.g. in "C6/9"; then the bass is null.
  */

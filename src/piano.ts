@@ -1,5 +1,6 @@
 import { CHORD_FORMULAS, normalizeSuffix } from './chords.js';
-import { normalizeKey, parsePitchClass, spellChordNote, splitBass, tidyNoteName, withOctave } from './notes.js';
+import { normalizeKey, parsePitchClass, spellChordNote, splitBass, splitRoot, tidyNoteName, withOctave } from './notes.js';
+import { findCheapestPath } from './path.js';
 
 export type PianoVoicingStyle =
   | 'smooth_voice_leading'  // Optimal voice-leading minimizing motion between previous and next chord
@@ -68,12 +69,12 @@ export function parseChordDetails(chordName: string): ParsedChordDetails | null 
 
   const [mainPart, bassPart] = splitBass(raw);
 
-  const rootMatch = mainPart.match(/^([A-Ga-g](?:##|𝄪|x|bb|𝄫|#|♯|b|♭)?)(.*)$/);
-  if (!rootMatch) return null;
+  const parts = splitRoot(mainPart);
+  if (!parts) return null;
 
   const plain = (text: string) => text.replace(/♯/g, '#').replace(/♭/g, 'b');
-  const root = tidyNoteName(rootMatch[1]);
-  const suffix = plain(rootMatch[2]);
+  const root = tidyNoteName(parts[0]);
+  const suffix = plain(parts[1]);
 
   const normalizedRoot = normalizeKey(root);
   const rootPitchClass = parsePitchClass(root) ?? 0;
@@ -484,80 +485,27 @@ export function solveProgressionVoicings(
     return [chosen];
   }
 
-  // Pre-generate candidate voicings for each chord in the sequence
-  const stages: PianoVoicing[][] = validEntries.map(entry => {
-    const allCandidates = generatePianoVoicingCandidates(entry.chord);
-    // Filter candidates by style if strictly requested, but ensure fallback
-    if (style === 'root_position') {
-      const rootOnly = allCandidates.filter(c => c.style === 'root_position');
-      return rootOnly.length > 0 ? rootOnly : allCandidates;
+  // Candidate voicings for each chord; a chord that repeats shares its list
+  const byChord = new Map<string, PianoVoicing[]>();
+  const stages = validEntries.map(({ chord }) => {
+    let candidates = byChord.get(chord);
+    if (!candidates) {
+      candidates = generatePianoVoicingCandidates(chord);
+      if (style === 'root_position') {
+        const rootOnly = candidates.filter(c => c.style === 'root_position');
+        if (rootOnly.length > 0) candidates = rootOnly;
+      }
+      byChord.set(chord, candidates);
     }
-    return allCandidates;
+    return candidates;
   });
 
-  const N = stages.length;
-
-  // The cost of every change between neighbouring chords, by [previous][current]. Stage 0 has the
-  // change from the last chord back to the first. Songs repeat, so each pair is worked out once.
-  const costsByPair = new Map<string, number[][]>();
-  const costs = stages.map((stage, i) => {
-    const prev = (i + N - 1) % N;
-    const pair = `${validEntries[prev].chord}\n${validEntries[i].chord}`;
-    let table = costsByPair.get(pair);
-    if (!table) {
-      table = stages[prev].map(vPrev => stage.map(vCurr => calculateVoiceLeadingCost(vPrev, vCurr, style)));
-      costsByPair.set(pair, table);
-    }
-    return table;
-  });
-
-  // Viterbi search. A loop has to end where it began, so it is run from each starting voicing.
-  let globalBestVoicings: PianoVoicing[] = [];
-  let globalMinCost = Infinity;
-
-  for (let start = 0; start < stages[0].length; start++) {
-    // best[j] = min cost to reach candidate j of the current stage; parent[i][j] = the one before it
-    let best: number[] = new Array(stages[0].length).fill(Infinity);
-    best[start] = Math.abs(stages[0][start].centerOfGravity - 63) * 0.8;
-    const parent: number[][] = [[]];
-
-    for (let i = 1; i < N; i++) {
-      const next: number[] = new Array(stages[i].length).fill(Infinity);
-      parent[i] = new Array(stages[i].length).fill(-1);
-      for (let k = 0; k < best.length; k++) {
-        if (best[k] === Infinity) continue;
-        const row = costs[i][k];
-        for (let j = 0; j < next.length; j++) {
-          const total = best[k] + row[j];
-          if (total < next[j]) {
-            next[j] = total;
-            parent[i][j] = k;
-          }
-        }
-      }
-      best = next;
-    }
-
-    for (let j = 0; j < best.length; j++) {
-      const total = best[j] + costs[0][j][start];
-      if (total >= globalMinCost) continue;
-      globalMinCost = total;
-
-      const path: PianoVoicing[] = new Array(N);
-      for (let i = N - 1, node = j; i >= 0; i--) {
-        path[i] = stages[i][node];
-        node = parent[i][node];
-      }
-      globalBestVoicings = path;
-    }
-  }
-
-  // Fallback if loop search didn't complete
-  if (globalBestVoicings.length === 0) {
-    globalBestVoicings = stages.map(st => selectBestIsolatedVoicing(st, style));
-  }
-
-  return globalBestVoicings;
+  return findCheapestPath(
+    stages,
+    (voicing, i) => (i === 0 ? Math.abs(voicing.centerOfGravity - 63) * 0.8 : 0),
+    (from, to) => calculateVoiceLeadingCost(from, to, style),
+    true
+  );
 }
 
 /**
