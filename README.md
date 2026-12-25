@@ -2,6 +2,10 @@
 
 Chord voicings for guitar and other fretted instruments, and for keyboard. It works out notes and fingerings only: no drawing, no audio, no runtime dependencies. Extracted from musobuddy.
 
+- [API](docs/api.md): every function and field
+- [How it works](docs/how-it-works.md): an article on the algorithms
+- [Comparison](docs/comparison.md) with other approaches
+
 ## Fretted instruments
 
 ```ts

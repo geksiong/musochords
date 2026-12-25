@@ -1,0 +1,156 @@
+# How musochords finds chord voicings
+
+A chord name says which notes to play, but not where. C major is C, E and G; a guitarist has hundreds of ways to play those, and a pianist dozens. This article explains how the library chooses.
+
+The two halves work differently, because the instruments are hard in different ways:
+
+- **On a guitar** the difficulty is physical. Most combinations of frets cannot be played, so the library searches all of them and scores what is left.
+- **On a keyboard** nearly everything can be played. The question is which voicing follows well from the last one, so the library starts from known piano voicings and looks for the smoothest path through the song.
+
+Neither half uses a chord dictionary or machine learning. The rules and weights are set by hand.
+
+## Step 1: reading the chord name
+
+`Cmaj7`, `CM7` and `CΔ7` are first reduced to one name, `maj7`. A table then gives the intervals in semitones above the root, and which of them are *essential*:
+
+| Chord | Intervals | Essential |
+|---|---|---|
+| `major` | 0 4 7 | root, 3rd |
+| `7` | 0 4 7 10 | root, 3rd, 7th |
+| `9` | 0 4 7 10 14 | root, 3rd, 7th, 9th |
+| `7b5` | 0 4 6 10 | all |
+
+The plain 5th is left out of the essentials because the ear hardly misses it. An altered 5th is what gives the chord its name, so it stays.
+
+## Fretted instruments
+
+### Searching one hand position at a time
+
+A guitar string can be muted, open, or pressed at one of 18 frets: 20 choices. Six strings make 20⁶, or 64 million combinations, for every chord.
+
+Almost all of them can be skipped. The search puts the hand at each position from 1 to 12 and looks only at frets within its reach, and only at those that give a note of the chord. For C major that leaves 7,932 combinations over all twelve positions.
+
+The search goes through the strings one by one, and drops a partial shape as soon as it cannot succeed:
+
+- the remaining strings cannot supply a note that is still required
+- too few strings would sound (at least 3 are needed with six or more strings, otherwise 2)
+- more than one string is muted between sounding ones, which is hard to strum
+- the shape belongs to another hand position, and would be found twice
+
+A finished shape is also dropped if it uses more than four different frets.
+
+Sets of notes are stored as the bits of one number, with a bit for each of the 12 pitch classes. "Can the remaining strings still supply the 3rd?" is then a single `&`. A typical guitar chord takes about a millisecond.
+
+### Required notes
+
+Every shape must contain all the essential notes. A C9 without its D is just C7, however comfortable it is. If nothing playable has them all, the search runs again and accepts shapes with some missing.
+
+A slash chord adds a rule: the note after the slash must be the lowest. If it is not part of the chord, as in `C/Bb`, it must also not appear anywhere else.
+
+"Lowest" means the lowest *pitch*, not the first string. On a ukulele or a banjo the first string is one of the high ones.
+
+### Working out the fingers
+
+The shape alone does not say whether four fingers can hold it, so the library assigns them:
+
+1. If the lowest fret is pressed on two or more strings and no string is open, the index finger lies across it as a barre.
+2. The other frets are taken from low to high, with one finger per string while there are enough, keeping one back for each higher fret.
+3. When fingers run short, one may lie flat across neighbouring strings, as the ring finger does in C9 `x 3 2 3 3 3`. This costs some points.
+4. If it still does not fit, or the stretch is too wide, the shape is penalised so heavily that it drops out.
+
+Because this is the slowest step, a shape is first scored without it. If even the best possible fingering could not lift it into the results, the step is skipped.
+
+### Scoring
+
+| What | Points |
+|---|---|
+| Any shape | 100 |
+| Share of the chord's notes present | up to 120 |
+| Right note in the bass | 90, otherwise 30 |
+| Small stretch | 20 per fret under 4, minus 20 per fret over (about half that on four strings) |
+| Low on the neck | 4 per fret below the 12th |
+| Each open string | 25 if nothing is above fret 4; otherwise minus 10 for each fret above it |
+| Each sounding string | 15 |
+| Each muted string | −15, and −35 more if between sounding ones |
+| All four strings pressed, on a four-string instrument | 60 |
+| Index-finger barre | 35 |
+| Each other finger lying flat | −20 |
+| Fingering not playable | −500 or more |
+
+For C major on guitar the best are:
+
+| Shape | Score | |
+|---|---|---|
+| `x 3 2 0 1 0` | 504 | the first C chord everyone learns |
+| `0 3 2 0 1 0` | 499 | the same with a low E: one more string, wrong bass |
+| `8 10 10 9 8 8` | 491 | the E-shape barre |
+| `8 7 5 5 5 8` | 483 | |
+| `x 3 5 5 5 3` | 481 | the A-shape barre |
+
+The 32 best are returned, listed from the nut upwards.
+
+The weights are a matter of taste, adjusted until the standard shapes came out near the top. [The comparison](comparison.md#checking-against-a-hand-made-database) tests the result against a hand-made database.
+
+## Keyboard
+
+### Candidates
+
+The left hand plays the bass note. For the right hand the library builds the voicings pianists are taught, at three octaves:
+
+- close position in every inversion
+- drop-2: a close chord with its second-highest note moved down an octave
+- rootless "Type A" (3rd at the bottom) and "Type B" (7th at the bottom)
+- shells: the 3rd, the 7th and one more note
+- open and spread triads, and triads with an added 9th
+
+The note that gives the chord its name must be there. A 9th takes the place of the root, which the left hand already has. An 11th or a 13th takes the place of the 5th.
+
+Voicings that would sound muddy in the low register or run off the comfortable range are dropped. `Dm7` ends up with 66 candidates and `C` with 46. (The same notes count once for each style they suit.)
+
+### The cost of moving from one chord to the next
+
+Good voice leading means each finger moves as little as possible. For two voicings, the library finds the nearest previous note for each new one, and adds up:
+
+| What | Cost |
+|---|---|
+| Distance of each note, squared | × 1.5 |
+| Each note kept | −35 |
+| Each move of one or two semitones | −18 |
+| Largest move of 4 semitones or more | 20 for each semitone above 3, and 45 more for each above 6 |
+| Average pitch away from E♭4 | 1.2 per semitone |
+| Average pitch moving | 2.5 per semitone |
+| Bass kept / moving by step / by a 4th or 5th | −15 / −10 / −5 |
+| Bass leaping further than a 5th | 8 per extra semitone |
+| Bass outside its range | 15 per semitone |
+| Voicing suits the chosen style | −10 to −45 |
+
+Squaring means that one large jump costs more than several small steps.
+
+### Finding the path
+
+Choosing the cheapest next chord each time is easy, but can lead into a corner that makes a later chord awkward. `solveProgressionVoicings` looks at the whole progression instead.
+
+With 60 candidates per chord, eight chords have 60⁸ possible paths. The Viterbi algorithm avoids trying them: the best way to reach a voicing depends only on the best ways to reach the voicings before it. Each step compares 60 × 60 pairs, so the work grows with the length of the song rather than exploding.
+
+Songs repeat, so the change from the last chord back to the first counts too. The search is run from several starting voicings, and the best complete loop wins.
+
+`Dm7 G7 Cmaj7` in the default style:
+
+```
+Dm7    D2 | C4 D4 F4 A4
+G7     G2 | B3 D4 F4 G4     D and F stay; C and A step down
+Cmaj7  C2 | B3 D4 E4 G4     B, D and G stay; F steps down to E
+```
+
+The right hand hardly moves, and `Cmaj7` has gained a 9th along the way.
+
+For live playing, where the rest of the song is not known, `getVoiceLedVoicing` chooses one chord at a time. If it is told the next chord, it takes that into account.
+
+## Weak points
+
+- **The weights are opinions.** The guitar ones have been checked against standard shapes; the keyboard ones have not been tested with listeners or against published voicings.
+- **Guitar chords ignore each other.** Each is chosen on its own, so a progression may jump around the neck.
+- **Guitar shapes always include the root.** Players often leave it to the bass, above all on ukulele.
+- **Fingering is by rule.** It does not know hand sizes, or that frets are closer together higher up. A thumb over the neck is not considered.
+- **The keyboard solver does not always find the cheapest loop.** It tries only the first 8 starting voicings. In a test of 60 short progressions, it found the cheapest loop for 34 in the default style, and for none in `lush_jazz_drop2`, whose own voicings come later in the list. It still did better on average than choosing one chord at a time.
+- **Keyboard distance is one-sided.** Each new note looks for its nearest old one, so two notes may claim the same one, and an old note that nobody follows costs nothing.
