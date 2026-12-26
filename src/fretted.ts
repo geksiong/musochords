@@ -330,6 +330,7 @@ export interface FingeringResult {
 }
 
 const FLATTENED_FINGER_PENALTY = 20;
+const STRETCH_PENALTY = 60;
 
 /**
  * Splits strings pressed at the same fret into runs that one flattened finger can cover:
@@ -371,7 +372,12 @@ export function computeFingersAndBarres(frets: number[], numStrings: number): Fi
   const stringsAtMinFret = fretted.filter(item => item.fret === minFret).map(item => item.stringIndex);
   let isBarre = false;
 
-  if (stringsAtMinFret.length >= 2 && !frets.includes(0)) {
+  // Open strings can only ring below a barre, here one over just the last strings, as in Dm7 (xx0211)
+  const highestOpen = frets.lastIndexOf(0);
+  const isFree = highestOpen === -1
+    || (numStrings >= 6 && stringsAtMinFret[0] > highestOpen && maxFret > minFret
+      && numStrings - stringsAtMinFret[0] === stringsAtMinFret.length);
+  if (stringsAtMinFret.length >= 2 && isFree) {
     const minString = Math.min(...stringsAtMinFret);
     const maxString = Math.max(...stringsAtMinFret);
 
@@ -436,6 +442,31 @@ export function computeFingersAndBarres(frets: number[], numStrings: number): Fi
     }
   }
 
+  // Leave a finger out where the frets are two apart, if there is one to spare: Fm (133111) is
+  // played 1-3-4-1-1-1, not 1-2-3-1-1-1
+  if (isBarre || numStrings >= 6) {
+    // Without a barre the index and middle finger can reach that far
+    for (let finger = isBarre ? 2 : 3; finger <= lastAssignedFinger && lastAssignedFinger < 4; finger++) {
+      const gap = frets[fingers.indexOf(finger)] - frets[fingers.indexOf(finger - 1)];
+      if (gap < 2) continue;
+      const spare = Math.min(gap - 1, 4 - lastAssignedFinger);
+      fingers.forEach((f, i) => { if (f >= finger) fingers[i] += spare; });
+      lastAssignedFinger += spare;
+      finger += spare;
+    }
+  }
+
+  // The middle, ring and little finger do not spread as far as the index finger: Cm as x31013 would
+  // need a gap of two frets between the middle and the ring finger
+  if (numStrings >= 6) {
+    const fretOf = (finger: number) => frets[fingers.indexOf(finger)];
+    const used = [1, 2, 3, 4].filter(finger => fingers.includes(finger));
+    for (let i = 1; i < used.length; i++) {
+      const reach = used[i] - used[i - 1] + (used[i - 1] === 1 ? 1 : 0);
+      penalty += Math.max(0, fretOf(used[i]) - fretOf(used[i - 1]) - reach) * STRETCH_PENALTY;
+    }
+  }
+
   // 3. Ergonomic & Physical Feasibility Checks
   if (numStrings <= 4) {
     if (span > 6) {
@@ -466,7 +497,7 @@ const BARRE_BONUS = 35;
  */
 function scoreFingering(frets: number[], numStrings: number): number {
   const { fingers, barres, isPractical, penalty } = computeFingersAndBarres(frets, numStrings);
-  let score = (barres.length > 0 ? BARRE_BONUS : 0) - penalty - (isPractical ? 0 : 300);
+  let score = (barres.length > 0 && !frets.includes(0) ? BARRE_BONUS : 0) - penalty - (isPractical ? 0 : 300);
   if (numStrings >= 6 && barres.length > 0) {
     // A barre that starts above the bass string, with the bass fretted by another finger, is awkward
     // unless it only covers two neighbouring strings

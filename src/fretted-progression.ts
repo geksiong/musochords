@@ -73,17 +73,24 @@ function changeGrip(from: Grip, to: Grip): number {
  * can be played with fingers 1-2-3 or 2-3-4, but the hand never has to reach behind the nut.
  */
 function alternativeFingerings(voicing: GeneratedPosition): GeneratedPosition[] {
-  const used = Math.max(...voicing.fingers);
+  const own = [1, 2, 3, 4].filter(finger => voicing.fingers.includes(finger));
   const result = [voicing];
   for (let set = 1; set < 16; set++) {
     const chosen = [1, 2, 3, 4].filter(finger => set & (1 << (finger - 1)));
-    if (chosen.length !== used || chosen[used - 1] === used) continue;
+    if (chosen.length !== own.length || chosen.join() === own.join()) continue;
     if (voicing.barres.length > 0 && chosen[0] !== 1) continue;
-    const fingers = voicing.fingers.map(finger => (finger === 0 ? 0 : chosen[finger - 1]));
+    const fingers = voicing.fingers.map(finger => (finger === 0 ? 0 : chosen[own.indexOf(finger)]));
     const alternative = { ...voicing, fingers };
     if (handPosition(placeFingers(alternative))! >= 1) result.push(alternative);
   }
   return result;
+}
+
+/** Whether players often use an alternative fingering: 2-3 for two strings, as in Em, or 3-2-4 for open G */
+function isAlsoUsual({ frets, fingers }: GeneratedPosition): boolean {
+  const pressed = fingers.filter(finger => finger > 0);
+  if (pressed.length === 2) return pressed.join() === '2,3' && Math.max(...frets) === 2;
+  return frets.slice(0, 4).join() === '3,2,0,0' && fingers.slice(0, 2).join() === '3,2';
 }
 
 /**
@@ -104,11 +111,18 @@ const POINTS_PER_COST = 4;
 // Voicings considered for each chord, before those with the wrong bass are left out
 const VOICINGS_PER_CHORD = 60;
 const THIN_CHORD = 25;
+// Cost of another fingering than the voicing's own, and of one that players use as well
+const UNUSUAL_FINGERING = 5;
+const OTHER_USUAL_FINGERING = 1;
+
+/** The MIDI note of each open string */
+function openStrings(instrumentName: InstrumentName, tuning?: string | number[]): number[] {
+  const { tunings, defaultTuning } = INSTRUMENT_CONFIGS[instrumentName] ?? INSTRUMENT_CONFIGS.guitar;
+  return Array.isArray(tuning) ? tuning : (tunings[tuning ?? defaultTuning] ?? tunings[defaultTuning]).midi;
+}
 
 /** Whether the strings start with the lowest, as on a guitar, so that the bass is heard clearly */
-function hasBassStrings(instrumentName: InstrumentName, tuning?: string | number[]): boolean {
-  const { tunings, defaultTuning } = INSTRUMENT_CONFIGS[instrumentName] ?? INSTRUMENT_CONFIGS.guitar;
-  const midi = Array.isArray(tuning) ? tuning : (tunings[tuning ?? defaultTuning] ?? tunings[defaultTuning]).midi;
+function hasBassStrings(midi: number[]): boolean {
   return midi.length >= 5 && midi[0] === Math.min(...midi);
 }
 
@@ -123,16 +137,24 @@ function listOptions(instrumentName: InstrumentName, key: string, suffix: string
   const voicings = generateChordVoicings(instrumentName, key, suffix, tuning, VOICINGS_PER_CHORD);
   const { bassPitchClass, targetPitchClasses } = parseChordInfo(key, suffix);
   const lowestString = (v: GeneratedPosition) => v.pitchClasses.findIndex(pc => pc >= 0);
-  const rightBass = hasBassStrings(instrumentName, tuning)
+  const midi = openStrings(instrumentName, tuning);
+  const rightBass = hasBassStrings(midi)
     ? voicings.filter(v => v.pitchClasses[lowestString(v)] === bassPitchClass)
     : [];
 
-  return (rightBass.length > 0 ? rightBass : voicings).flatMap(alternativeFingerings)
-    .map(voicing => {
+  return (rightBass.length > 0 ? rightBass : voicings).flatMap(voicing => alternativeFingerings(voicing).map(option => ({
+      voicing: option,
+      unusual: option === voicing ? 0 : isAlsoUsual(option) ? OTHER_USUAL_FINGERING : UNUSUAL_FINGERING,
+    })))
+    .map(({ voicing, unusual }) => {
       // Fewer notes are always easier to change to, so keep the solver from thinning chords out
       let missing = Math.max(0, voicing.frets.filter(f => f < 0).length - 2);
-      if (voicing.frets.length >= 6) missing += targetPitchClasses.filter(pc => !voicing.pitchClasses.includes(pc)).length;
-      return { voicing, grip: gripOf(voicing), cost: discomfort(voicing) * POINTS_PER_COST + missing * THIN_CHORD - voicing.score };
+      if (midi.length >= 6) {
+        missing += targetPitchClasses.filter(pc => !voicing.pitchClasses.includes(pc)).length;
+        // Nor to leave out a low open string that has the bass note, as in E
+        if (voicing.frets.some((f, s) => f < 0 && s < lowestString(voicing) && midi[s] % 12 === bassPitchClass)) missing++;
+      }
+      return { voicing, grip: gripOf(voicing), cost: (discomfort(voicing) + unusual) * POINTS_PER_COST + missing * THIN_CHORD - voicing.score };
     });
 }
 

@@ -40,13 +40,15 @@ Shapes in chords-db (standard tuning, chord types that both know) compared with 
 | | Guitar | Ukulele |
 |---|---|---|
 | Shapes in the database | 2,774 | 1,490 |
-| In the library's default 32 | 71% | 98% |
+| In the library's default 32 | 75% | 98% |
 | Found at all, with no limit on results | 94% | 99.7% |
-| Chords whose first database shape is in the default 32 | 613 of 697 | 382 of 384 |
+| Chords whose first database shape is in the default 32 | 621 of 697 | 382 of 384 |
 
 On guitar the search finds nearly everything, and ranking decides what is shown. Most of the 6% it misses have a note outside the library's formula for the chord, lack an essential note, or are two-string power chords.
 
-The figures are somewhat flattering, because the library's ranking was adjusted with this database at hand. For guitar that raised the default 32 from 67% to 73%. Tuning it to [60 usual shapes](how-it-works.md#scoring) then cost 2 points of that, but the first shape of other chords is now in the database for 175 of 350, up from 148. For ukulele it mattered much more: before, only 63% of the shapes were found. All but four of the others had no root, which the library then insisted on, and the database leaves it out exactly when a chord has more notes than there are strings.
+The figures are somewhat flattering, because the library's ranking was adjusted with this database at hand. For guitar that raised the default 32 from 67% to 73%. Tuning it to [60 usual shapes](how-it-works.md#scoring) and charging for wide stretches, which the database hardly ever uses, brought it to 75%. The first shape of other chords is in the database for 186 of 350, up from 148. For ukulele it mattered much more: before, only 63% of the shapes were found. All but four of the others had no root, which the library then insisted on, and the database leaves it out exactly when a chord has more notes than there are strings.
+
+The database gives fingers too. Where it has the same guitar shape, the library's own fingering is among the database's for 83% of 2,210 shapes (ukulele: 84% of 889). For the shapes suggested in musobuddy's 59 built-in songs and progressions it is 88% (ukulele: 80%). Some differences are only a matter of taste, such as fingers 1 and 2 or 2 and 3 for Em.
 
 ## Keyboard
 

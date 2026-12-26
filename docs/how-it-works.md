@@ -55,10 +55,11 @@ On ukulele a chord with more notes than strings, such as a 9th, may leave out th
 
 The shape alone does not say whether four fingers can hold it, so the library assigns them:
 
-1. If the lowest fret is pressed on two or more strings and no string is open, the index finger lies across it as a barre.
+1. If the lowest fret is pressed on two or more strings and no string is open, the index finger lies across it as a barre. On a guitar it can also lie across just the last strings with open ones below, as in Dm7 `x x 0 2 1 1`.
 2. The other frets are taken from low to high, with one finger per string while there are enough, keeping one back for each higher fret.
 3. When fingers run short, one may lie flat across neighbouring strings, as the ring finger does in C9 `x 3 2 3 3 3`. This costs some points.
-4. If it still does not fit, or the stretch is too wide, the shape is penalised so heavily that it drops out.
+4. If there is a finger to spare, one is left out where the next fret is two away: Fm `1 3 3 1 1 1` uses fingers 1, 3 and 4.
+5. If it still does not fit, or the stretch is too wide, the shape is penalised so heavily that it drops out.
 
 Because this is the slowest step, a shape is first scored without it. If even the best possible fingering could not lift it into the results, the step is skipped.
 
@@ -76,8 +77,9 @@ Because this is the slowest step, a shape is first scored without it. If even th
 | Each muted string | −15, and −35 more if between sounding ones |
 | Lowest string muted, on a guitar | 30, or 45 if the next is too |
 | All four strings pressed, on a four-string instrument | 60 |
-| Index-finger barre | 35 |
+| Index-finger barre, with no open strings | 35 |
 | Each other finger lying flat | −20 |
+| Middle, ring or little finger stretched over more than a fret from the one before, on a guitar | −60 per extra fret |
 | Fingering not playable | −500 or more |
 
 On a guitar these count too:
@@ -126,9 +128,9 @@ The cost of a change:
 | Finger is put down / lifted off | 1 / 0.5 |
 | Whole hand shifts | 2 per fret |
 
-Each unit is worth 4 points of the shape's own score, so an easier change never brings in a much worse shape. Fingerings that stretch, or skip a finger for no reason, cost a little extra.
+Each unit is worth 4 points of the shape's own score, so an easier change never brings in a much worse shape. Fingerings that stretch, or skip a finger for no reason, cost a little extra. So does any fingering but the shape's usual one: 1 unit for those players use as well, such as 3-2-4 for G, and 5 for the rest. Without that, the solver saves tiny movements with fingers nobody would use.
 
-On instruments with five or more strings, lowest first, only shapes with the right bass note are used. Otherwise a D minor would often turn into D minor over F, just because it is nearby. Shapes with more than two muted strings cost extra, as do guitar shapes that lack a note of the chord, because fewer notes are always easier to change to.
+On instruments with five or more strings, lowest first, only shapes with the right bass note are used. Otherwise a D minor would often turn into D minor over F, just because it is nearby. Shapes with more than two muted strings cost extra, as do guitar shapes that lack a note of the chord or mute a low open string that has the bass note, because fewer notes are always easier to change to.
 
 For `C G Am F`, choosing each chord alone and choosing them together gives the same shapes, but better fingers for G. For `Bb Eb F` the shapes change too:
 
@@ -195,7 +197,7 @@ For live playing, where the rest of the song is not known, `getVoiceLedVoicing` 
 ## Weak points
 
 - **The weights are opinions.** The guitar ones have been checked against standard shapes; the keyboard ones have not been tested with listeners or against published voicings.
-- **The cost of a guitar chord change is a guess.** It has been checked by eye on common progressions, not against what players do. It ignores tempo and style.
+- **The cost of a guitar chord change is a guess.** It has been checked against 40 common progressions, of which 37 come out with the usual shapes (`test/usual-guitar-changes.test.ts`), but not against recordings or tablature. It ignores tempo and style.
 - **Other four-string instruments have had less attention.** The bonus for pressing every string suits mandolin, but may push the others too high on the neck.
 - **Shapes always include the root, except on ukulele.** Guitarists often leave it to the bass player.
 - **Fingering is by rule.** It does not know hand sizes, or that frets are closer together higher up. A thumb over the neck is not considered.
