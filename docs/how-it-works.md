@@ -96,7 +96,7 @@ On a guitar these count too:
 
 Many of the usual guitar shapes leave out the lowest strings, such as `x x 0 2 3 2` for D, so muting those costs less than muting others. "Guitar" here means any instrument with six or more strings.
 
-A ukulele is scored a little differently. No bass note is preferred, as its strings are all high. Staying low on the neck counts for more (7 points per fret), muting a string costs 60, and there is no bonus for pressing all four strings.
+A ukulele is scored a little differently. No bass note is preferred, as its strings are all high. Staying low on the neck counts for more (9 points per fret), muting a string costs 80, each fret of a stretch beyond three costs 20 more, and there is no bonus for pressing all four strings. A barre gains only 10, so that Dm7 is `2 2 1 3` and not `5 5 5 5`.
 
 For C major on guitar the best are:
 
@@ -110,7 +110,7 @@ For C major on guitar the best are:
 
 The 32 best are returned, listed from the nut upwards.
 
-The weights are a matter of taste, adjusted until the standard shapes came out near the top. For guitar, `test/usual-guitar-shapes.test.ts` lists the expected first shape of 60 common chords; 57 come first, and F♯m7, Fmaj7 and Am/G do not yet. [The comparison](comparison.md#checking-against-a-hand-made-database) tests the result against a hand-made database.
+The weights are a matter of taste, adjusted until the standard shapes came out near the top. For guitar, `test/usual-guitar-shapes.test.ts` lists the expected first shape of 60 common chords; 57 come first, and F♯m7, Fmaj7 and Am/G do not yet. `test/usual-ukulele-shapes.test.ts` does the same for ukulele, where 71 of 75 come first. [The comparison](comparison.md#checking-against-a-hand-made-database) tests the result against a hand-made database.
 
 ### Without barres
 

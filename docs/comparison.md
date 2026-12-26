@@ -40,7 +40,7 @@ Shapes in chords-db (standard tuning, chord types that both know) compared with 
 | | Guitar | Ukulele |
 |---|---|---|
 | Shapes in the database | 2,774 | 1,490 |
-| In the library's default 32 | 75% | 98% |
+| In the library's default 32 | 75% | 99% |
 | Found at all, with no limit on results | 94% | 99.7% |
 | Chords whose first database shape is in the default 32 | 620 of 697 | 382 of 384 |
 

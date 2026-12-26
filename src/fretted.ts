@@ -207,7 +207,7 @@ function findBestVoicings(
       if (shapeScore + (noBarres ? FIFTH_IN_BASS : BARRE_BONUS) < worstKept) return;
       const fingering = computeFingersAndBarres(frets, numStrings);
       if (noBarres && hasWideBarre(fingering.fingers)) return;
-      const score = shapeScore + scoreFingering(frets, numStrings, fingering)
+      const score = shapeScore + scoreFingering(frets, numStrings, fingering, lightStrumming)
         - (noBarres ? costOfAvoidingBarres(frets, fingering, tuning, parsed, innerMutes) : 0);
       if (score > 0 && score >= worstKept) {
         keep({ frets: [...frets], score, lowestWindow: Math.max(1, maxFret - maxSpan) });
@@ -555,13 +555,18 @@ function lowestMidi(frets: number[], tuning: number[]): number {
 }
 
 const BARRE_BONUS = 35;
+// On a ukulele the bonus must not outweigh a shape nearer the nut: Dm7 is 2213, not 5555
+const LIGHT_BARRE_BONUS = 10;
 
 /**
  * Score the fingering of a voicing: at most BARRE_BONUS
  */
-function scoreFingering(frets: number[], numStrings: number, fingering: FingeringResult): number {
+function scoreFingering(
+  frets: number[], numStrings: number, fingering: FingeringResult, lightStrumming: boolean
+): number {
   const { fingers, barres, isPractical, penalty } = fingering;
-  let score = (barres.length > 0 && !frets.includes(0) ? BARRE_BONUS : 0) - penalty - (isPractical ? 0 : 300);
+  const barreBonus = lightStrumming ? LIGHT_BARRE_BONUS : BARRE_BONUS;
+  let score = (barres.length > 0 && !frets.includes(0) ? barreBonus : 0) - penalty - (isPractical ? 0 : 300);
   if (numStrings >= 6 && barres.length > 0) {
     // A barre that starts above the bass string, with the bass fretted by another finger, is awkward
     // unless it only covers two neighbouring strings
@@ -617,8 +622,9 @@ function scoreShape(
   if (maxFret === 0 && lightStrumming) minFret = 0;
   if (minFret !== Infinity) {
     const span = maxFret - minFret;
-    score += fewStrings ? Math.max(-20, (4 - span) * 10) : (4 - span) * (isGuitar ? 10 : 20);
-    score += Math.max(0, (12 - minFret) * (lightStrumming ? 7 : 4));
+    if (lightStrumming) score += (4 - span) * 10 - Math.max(0, span - 3) * 20;
+    else score += fewStrings ? Math.max(-20, (4 - span) * 10) : (4 - span) * (isGuitar ? 10 : 20);
+    score += Math.max(0, (12 - minFret) * (lightStrumming ? 9 : 4));
   }
 
   if (isGuitar) {
@@ -641,10 +647,10 @@ function scoreShape(
 
   // Open strings help near the nut, but are awkward to mix with notes higher up the neck
   const fretsPastOpenPosition = Math.max(0, maxFret - 4);
-  score += open * (fretsPastOpenPosition === 0 ? (isGuitar ? 12 : 25) : -10 * fretsPastOpenPosition);
+  score += open * (fretsPastOpenPosition === 0 ? (isGuitar ? 12 : lightStrumming ? 20 : 25) : -10 * fretsPastOpenPosition);
 
   // Sounding strings are good, muted ones bad, and worse between sounding ones
-  return score + (frets.length - muted) * 15 - muted * (lightStrumming ? 60 : 15) - innerMutes * 35;
+  return score + (frets.length - muted) * 15 - muted * (lightStrumming ? 80 : 15) - innerMutes * 35;
 }
 
 /**
