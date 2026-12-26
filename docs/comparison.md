@@ -31,7 +31,7 @@ None of the ideas is new on its own. What is useful is having both halves in one
 
 **Neural network.** d'Hooge and colleagues trained a small network on real tablature. Showing it the previous shape raised its F1 score from 0.40 to 0.72 on one dataset and from 0.38 to 0.63 on another, which is strong evidence that context matters. But 15% of its suggestions were unplayable by the authors' measure. A rule-based search can rule such shapes out, as far as its rules are right.
 
-**What makes a chord hard?** [A study with guitar teachers][ease] arrived at seven criteria for a whole song. The two about shapes are finger spacing, and the number of fingers and barres. musochords scores the first but rates barres as a *plus*, because they make a shape movable. For beginners that is the wrong way round, so an app for them should filter the results on `barres`.
+**What makes a chord hard?** [A study with guitar teachers][ease] arrived at seven criteria for a whole song. The two about shapes are finger spacing, and the number of fingers and barres. musochords scores the first but rates barres as a *plus*, because they make a shape movable. For beginners that is the wrong way round, so an app for them should use the `noBarres` option.
 
 ### Checking against a hand-made database
 
@@ -71,7 +71,7 @@ In the order I would try them:
 
 1. Test the cost of guitar chord changes against real tablature.
 2. Pair notes from both sides when measuring keyboard movement.
-3. Let the caller adjust the scoring, for example to avoid barres for beginners.
+3. Let the caller adjust the scoring. So far it can only leave out barres, for beginners.
 
 ## Sources
 

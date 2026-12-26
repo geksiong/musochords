@@ -117,7 +117,8 @@ function findBestVoicings(
   tuning: number[],
   parsed: ParsedChord,
   complete: boolean,
-  limit: number
+  limit: number,
+  noBarres: boolean
 ): Candidate[] {
   const { maxSpan, maxFrets, lightStrumming = false } = inst;
   const numStrings = tuning.length;
@@ -203,8 +204,11 @@ function findBestVoicings(
 
       // Working out the fingering is slow, so skip it if the best it could give is too low
       const shapeScore = scoreShape(frets, parsed, tuning, countBits(notes & chordNotes), innerMutes, lightStrumming);
-      if (shapeScore + BARRE_BONUS < worstKept) return;
-      const score = shapeScore + scoreFingering(frets, numStrings);
+      if (shapeScore + (noBarres ? FIFTH_IN_BASS : BARRE_BONUS) < worstKept) return;
+      const fingering = computeFingersAndBarres(frets, numStrings);
+      if (noBarres && hasWideBarre(fingering.fingers)) return;
+      const score = shapeScore + scoreFingering(frets, numStrings, fingering)
+        - (noBarres ? costOfAvoidingBarres(frets, fingering, tuning, parsed, innerMutes) : 0);
       if (score > 0 && score >= worstKept) {
         keep({ frets: [...frets], score, lowestWindow: Math.max(1, maxFret - maxSpan) });
       }
@@ -214,6 +218,51 @@ function findBestVoicings(
   }
 
   return found.sort(compareCandidates).slice(0, limit);
+}
+
+// Points for the guitar when barres are left out
+const SECOND_HALF_BARRE = 40;
+const INNER_MUTE = 60;
+const FIFTH_IN_BASS = 45;
+const CROSSED_STRETCH = 60;
+const PINKY_BY_OPEN_STRING = 40;
+
+/**
+ * Without barres the usual shapes of many chords are gone. Of the rest, prefer those that a beginner
+ * would be shown: without half barres or muted strings in the middle, and with the 5th in the bass
+ * if need be, as in the easy B (xx4442) and Bm (xx4432).
+ */
+function costOfAvoidingBarres(
+  frets: number[], { fingers, barres }: FingeringResult, tuning: number[], parsed: ParsedChord, innerMutes: number
+): number {
+  if (frets.length < 6) return 0;
+  const halfBarres = [1, 2, 3, 4].filter(finger => fingers.indexOf(finger) !== fingers.lastIndexOf(finger)).length;
+  const bonus = barres.length > 0 && !frets.includes(0) ? BARRE_BONUS : 0;
+  const hasFifthInBass = !parsed.isSlash && lowestMidi(frets, tuning) % 12 === (parsed.rootPitchClass + 7) % 12;
+  return bonus + Math.max(0, halfBarres - 1) * SECOND_HALF_BARRE + innerMutes * INNER_MUTE - (hasFifthInBass ? FIFTH_IN_BASS : 0)
+    + costOfCrossedStretches(frets, fingers);
+}
+
+/**
+ * Reaching two frets up is harder when the higher finger is on a thicker string: from the index to the
+ * middle finger, as in Gm (310033), or from the middle to the ring or little finger across two or more
+ * strings, as in Cm (x31013 or x35043) and Bm (x20402). In the last two the little finger must also stay
+ * clear of the open string beside it.
+ */
+function costOfCrossedStretches(frets: number[], fingers: number[]): number {
+  const [index, middle, ring, pinky] = [1, 2, 3, 4].map(finger => fingers.indexOf(finger));
+  let cost = 0;
+  if (index >= 0 && middle >= 0 && middle < index && frets[middle] - frets[index] >= 2) cost += CROSSED_STRETCH;
+  for (const higher of [ring, pinky]) {
+    if (higher < 0 || middle - higher < 2 || frets[higher] - frets[middle] < 2) continue;
+    cost += CROSSED_STRETCH + (higher === pinky && frets[pinky + 1] === 0 ? PINKY_BY_OPEN_STRING : 0);
+  }
+  return cost;
+}
+
+/** Whether any finger lies across three or more strings. Two, as in the small F (xx3211), are easy. */
+function hasWideBarre(fingers: number[]): boolean {
+  return [1, 2, 3, 4].some(finger => fingers.lastIndexOf(finger) - fingers.indexOf(finger) >= 2);
 }
 
 /**
@@ -232,6 +281,11 @@ function countBits(n: number): number {
   return count;
 }
 
+export interface VoicingOptions {
+  /** Leave out voicings where a finger lies across three or more strings */
+  noBarres?: boolean;
+}
+
 /**
  * Generates voicings of a chord for a fretted instrument: the best-scoring ones, listed from the
  * lowest position on the neck to the highest.
@@ -244,7 +298,8 @@ export function generateChordVoicings(
   key: string = 'C',
   suffix: string = 'major',
   tuning?: string | number[],
-  maxVoicings: number = 32
+  maxVoicings: number = 32,
+  { noBarres = false }: VoicingOptions = {}
 ): GeneratedPosition[] {
   const inst = INSTRUMENT_CONFIGS[instrumentName] || INSTRUMENT_CONFIGS['guitar'];
   const midi = Array.isArray(tuning)
@@ -255,15 +310,14 @@ export function generateChordVoicings(
   }
   const parsed = parseChordInfo(key, suffix);
 
-
-  const cacheKey = `${instrumentName}_${midi}_${key}_${suffix}_${maxVoicings}`;
+  const cacheKey = `${instrumentName}_${midi}_${key}_${suffix}_${maxVoicings}_${noBarres}`;
   const cached = voicingCache.get(cacheKey);
   if (cached) return cached.map(copyPosition);
 
   // Voicings without some essential note are used only if there is no complete one
-  let topCandidates = findBestVoicings(inst, midi, parsed, true, maxVoicings);
+  let topCandidates = findBestVoicings(inst, midi, parsed, true, maxVoicings, noBarres);
   if (topCandidates.length === 0) {
-    topCandidates = findBestVoicings(inst, midi, parsed, false, maxVoicings);
+    topCandidates = findBestVoicings(inst, midi, parsed, false, maxVoicings, noBarres);
   }
 
   // Helper for sorting by fretted position from lowest to highest
@@ -505,8 +559,8 @@ const BARRE_BONUS = 35;
 /**
  * Score the fingering of a voicing: at most BARRE_BONUS
  */
-function scoreFingering(frets: number[], numStrings: number): number {
-  const { fingers, barres, isPractical, penalty } = computeFingersAndBarres(frets, numStrings);
+function scoreFingering(frets: number[], numStrings: number, fingering: FingeringResult): number {
+  const { fingers, barres, isPractical, penalty } = fingering;
   let score = (barres.length > 0 && !frets.includes(0) ? BARRE_BONUS : 0) - penalty - (isPractical ? 0 : 300);
   if (numStrings >= 6 && barres.length > 0) {
     // A barre that starts above the bass string, with the bass fretted by another finger, is awkward

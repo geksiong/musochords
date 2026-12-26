@@ -4,7 +4,7 @@ Everything is imported from `'musochords'`. Notes are MIDI numbers (60 is middle
 
 ## Fretted instruments
 
-### `generateChordVoicings(instrument?, key?, suffix?, tuning?, maxVoicings?)`
+### `generateChordVoicings(instrument?, key?, suffix?, tuning?, maxVoicings?, options?)`
 
 Returns `GeneratedPosition[]`: the best voicings, listed from the lowest position on the neck to the highest.
 
@@ -15,6 +15,7 @@ Returns `GeneratedPosition[]`: the best voicings, listed from the lowest positio
 | `suffix` | `'major'` | the chord type, optionally with a bass note: `'m7'`, `'m7/G'`, `'/E'` |
 | `tuning` | the instrument's usual one | the name of one of its tunings, or an array with the MIDI note of each open string |
 | `maxVoicings` | `32` | most voicings to return |
+| `options` | `{}` | `noBarres: true` leaves out voicings where a finger lies across three or more strings. Two are allowed, as in the small F (`xx3211`) |
 
 An unknown instrument is treated as guitar, and an unknown tuning name as the usual tuning. A tuning array must have 1 to 9 whole numbers of 0 or more; otherwise it throws a `RangeError`.
 
@@ -42,7 +43,7 @@ const best = generateChordVoicings('guitar', 'C').reduce((a, b) => (b.score > a.
 best.frets;  // [-1, 3, 2, 0, 1, 0]
 ```
 
-### `solveFrettedProgression(instrument, chords, tuning?)`
+### `solveFrettedProgression(instrument, chords, tuning?, options?)`
 
 Chooses a voicing and fingering for each chord of a progression so that the changes are easy. It is treated as a loop. Chords are given as one string each, such as `'Am7'` or `'G/B'`.
 
@@ -51,6 +52,12 @@ Returns one `GeneratedPosition` per entry of `chords`, or `null` where the entry
 ```ts
 solveFrettedProgression('guitar', ['G', 'C', 'D']).map(v => v?.frets);
 // [[3, 2, 0, 0, 0, 3], [-1, 3, 2, 0, 1, 0], [-1, -1, 0, 2, 3, 2]]
+```
+
+The `options` are those of `generateChordVoicings`. For a beginner:
+
+```ts
+solveFrettedProgression('guitar', ['F', 'Bb', 'C'], undefined, { noBarres: true });
 ```
 
 The `fingers` can differ from those `generateChordVoicings` gives for the same shape, as they are chosen to suit the chords around it.

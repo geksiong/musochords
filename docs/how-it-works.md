@@ -112,6 +112,10 @@ The 32 best are returned, listed from the nut upwards.
 
 The weights are a matter of taste, adjusted until the standard shapes came out near the top. For guitar, `test/usual-guitar-shapes.test.ts` lists the expected first shape of 60 common chords; 57 come first, and F♯m7, Fmaj7 and Am/G do not yet. [The comparison](comparison.md#checking-against-a-hand-made-database) tests the result against a hand-made database.
 
+### Without barres
+
+With the `noBarres` option, shapes where a finger lies across three or more strings are left out during the search, so the list is still full. The usual shapes of many chords are then gone, so on a guitar the rest are scored a little differently: the points for a barre no longer count, a second half barre costs 40, a muted string between sounding ones costs 60 more, and the 5th in the bass gains 45. Stretches where the higher finger crosses to a thicker string cost 60, as in G minor `3 1 0 0 3 3` or C minor `x 3 1 0 1 3`, and 40 more if the little finger has an open string beside it, as in B minor `x 2 0 4 0 2`. B♭ then opens on `x 1 3 3 3 x` and B minor on `x 2 4 4 3 x`, and the easy `x x 4 4 3 2` is on the list.
+
 ### From one chord to the next
 
 The best shape for a chord on its own is not always the best one in a song. `solveFrettedProgression` takes up to 60 shapes per chord and looks for the easiest way through all of them, with [the same path search as the keyboard half](#finding-the-path).

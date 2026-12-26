@@ -5,7 +5,7 @@ export {
 export { CHORD_FORMULAS, normalizeSuffix } from './chords.js';
 export {
   computeFingersAndBarres, generateChordVoicings, parseChordInfo,
-  type FingeringResult, type GeneratedPosition, type ParsedChord,
+  type FingeringResult, type GeneratedPosition, type ParsedChord, type VoicingOptions,
 } from './fretted.js';
 export { calculateChordChangeCost, solveFrettedProgression } from './fretted-progression.js';
 export {

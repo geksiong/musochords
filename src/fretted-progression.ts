@@ -1,4 +1,4 @@
-import { generateChordVoicings, parseChordInfo, type GeneratedPosition } from './fretted.js';
+import { generateChordVoicings, parseChordInfo, type GeneratedPosition, type VoicingOptions } from './fretted.js';
 import { INSTRUMENT_CONFIGS, type InstrumentName } from './instruments.js';
 import { splitRoot } from './notes.js';
 import { findCheapestPath } from './path.js';
@@ -133,13 +133,17 @@ interface Option {
 }
 
 /** The voicings and fingerings to choose from for a chord */
-function listOptions(instrumentName: InstrumentName, key: string, suffix: string, tuning?: string | number[]): Option[] {
-  const voicings = generateChordVoicings(instrumentName, key, suffix, tuning, VOICINGS_PER_CHORD);
-  const { bassPitchClass, targetPitchClasses } = parseChordInfo(key, suffix);
+function listOptions(
+  instrumentName: InstrumentName, key: string, suffix: string, tuning?: string | number[], options?: VoicingOptions
+): Option[] {
+  const voicings = generateChordVoicings(instrumentName, key, suffix, tuning, VOICINGS_PER_CHORD, options);
+  const { bassPitchClass, rootPitchClass, targetPitchClasses, isSlash } = parseChordInfo(key, suffix);
+  // Without barres the 5th will do as well, as in the easy Bm (xx4432)
+  const goodBass = options?.noBarres && !isSlash ? [bassPitchClass, (rootPitchClass + 7) % 12] : [bassPitchClass];
   const lowestString = (v: GeneratedPosition) => v.pitchClasses.findIndex(pc => pc >= 0);
   const midi = openStrings(instrumentName, tuning);
   const rightBass = hasBassStrings(midi)
-    ? voicings.filter(v => v.pitchClasses[lowestString(v)] === bassPitchClass)
+    ? voicings.filter(v => goodBass.includes(v.pitchClasses[lowestString(v)]))
     : [];
 
   return (rightBass.length > 0 ? rightBass : voicings).flatMap(voicing => alternativeFingerings(voicing).map(option => ({
@@ -168,7 +172,8 @@ function listOptions(instrumentName: InstrumentName, key: string, suffix: string
 export function solveFrettedProgression(
   instrumentName: InstrumentName,
   chords: (string | null | undefined)[],
-  tuning?: string | number[]
+  tuning?: string | number[],
+  voicingOptions?: VoicingOptions
 ): (GeneratedPosition | null)[] {
   // A chord that repeats shares its list
   const byChord = new Map<string, Option[]>();
@@ -178,7 +183,7 @@ export function solveFrettedProgression(
     const parts = splitRoot(chord);
     if (!parts) return -1;
     let options = byChord.get(chord);
-    if (!options) byChord.set(chord, options = listOptions(instrumentName, ...parts, tuning));
+    if (!options) byChord.set(chord, options = listOptions(instrumentName, ...parts, tuning, voicingOptions));
     return options.length === 0 ? -1 : stages.push(options) - 1;
   });
 
