@@ -127,14 +127,14 @@ function findBestVoicings(
   // Sets of pitch classes are kept as bits, which makes them quick to combine
   const bit = (pc: number) => 1 << pc;
   const chordNotes = parsed.targetPitchClasses.reduce((set, pc) => set | bit(pc), 0);
+  const bass = parsed.isSlash ? bit(parsed.bassPitchClass) : 0;
+  const playable = chordNotes | bass;
   // With more notes in the chord than strings, a ukulele player leaves out the root
-  const rootOptional = lightStrumming && !parsed.isSlash && parsed.targetPitchClasses.length > numStrings;
+  const rootOptional = lightStrumming && countBits(playable) > numStrings;
   const root = rootOptional ? 0 : bit(parsed.rootPitchClass);
   const essentials = parsed.essentialPitchClasses.map(bit).filter(b => !rootOptional || b !== bit(parsed.rootPitchClass));
   const allEssentials = essentials.reduce((set, b) => set | b, 0);
-  const bass = parsed.isSlash ? bit(parsed.bassPitchClass) : 0;
   const required = root | bass | (complete ? allEssentials : 0);
-  const playable = chordNotes | bass;
 
   let found: Candidate[] = [];
   let worstKept = 0;
@@ -196,7 +196,8 @@ function findBestVoicings(
       let distinctFrets = 0;
       for (const f of frets) if (f > 0) distinctFrets |= 1 << (f - position);
       if (countBits(distinctFrets) > MAX_FINGERS) return;
-      if (bass && !hasBass(frets, tuning, parsed)) return;
+      // On a ukulele the bass note can be anywhere, as no string is a real bass
+      if (bass && !lightStrumming && !hasBass(frets, tuning, parsed)) return;
       if (!complete) {
         const count = essentials.filter(b => notes & b).length;
         if (count === essentials.length || count < Math.min(2, essentials.length)) return;

@@ -25,8 +25,9 @@ export interface InstrumentConfig {
   defaultTuning: string;
   tunings: Record<string, TuningInfo>;
   /**
-   * For a ukulele: no string is a real bass, all are strummed, low positions are preferred, and a chord with more
-   * notes than there are strings may leave out its root
+   * For a ukulele: no string is a real bass, so the bass note of a slash chord can be anywhere. All strings
+   * are strummed, low positions are preferred, and a chord with more notes than there are strings may leave
+   * out its root
    */
   lightStrumming?: boolean;
 }

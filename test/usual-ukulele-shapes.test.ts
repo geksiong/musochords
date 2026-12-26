@@ -79,6 +79,13 @@ const USUAL_SHAPES: [chord: string, ...shapes: string[]][] = [
   ['Am6', '2423'],
   ['Caug', '1003'],
   ['Cadd9', '0203'],
+  ['G/B', '0232'],
+  ['C/E', '0003'],
+  ['C/G', '0003'],
+  ['Bb/F', '3211'],
+  ['Am/G', '0000'],
+  ['G/F', '0212'],
+  ['C/Bb', '0001'],
 ];
 
 // These open on another easy shape. Only Am6 (2020) lacks a note, the 5th
@@ -106,6 +113,7 @@ it.each([
   ['G Em C D', '0232 0402 0003 2220'],
   ['Dm7 G7 Cmaj7', '2213 0212 0002'],
   ['F Bb C7', '2010 3211 0001'],
+  ['C G/B Am C/G F', '0003 0232 2000 0003 2010'],
   ['Cm Ab Eb Bb', '0333 1343 0331 3211'],
 ])('plays %s as %s', (chords, shapes) => {
   const voicings = solveFrettedProgression('ukulele', chords.split(' '));

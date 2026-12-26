@@ -45,7 +45,7 @@ Sets of notes are stored as the bits of one number, with a bit for each of the 1
 
 Every shape must contain all the essential notes. A C9 without its D is just C7, however comfortable it is. If nothing playable has them all, the search runs again and accepts shapes with some missing.
 
-A slash chord adds a rule: the note after the slash must be the lowest. If it is not part of the chord, as in `C/Bb`, it must also not appear anywhere else.
+A slash chord adds a rule: the note after the slash must be the lowest. If it is not part of the chord, as in `C/Bb`, it must also not appear anywhere else. On ukulele it only has to be somewhere in the chord, as no string is a real bass: G/B is played like G (`0 2 3 2`), and G/F like G7 (`0 2 1 2`).
 
 "Lowest" means the lowest *pitch*, not the first string. On a ukulele or a banjo the first string is one of the high ones.
 

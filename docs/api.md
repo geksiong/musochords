@@ -12,7 +12,7 @@ Returns `GeneratedPosition[]`: the best voicings, listed from the lowest positio
 |---|---|---|
 | `instrument` | `'guitar'` | an `InstrumentName` |
 | `key` | `'C'` | any note name, such as `'F#'` or `'Bb'` |
-| `suffix` | `'major'` | the chord type, optionally with a bass note: `'m7'`, `'m7/G'`, `'/E'` |
+| `suffix` | `'major'` | the chord type, optionally with a bass note: `'m7'`, `'m7/G'`, `'/E'`. The bass note is the lowest, except on ukulele, where it can be anywhere in the chord |
 | `tuning` | the instrument's usual one | the name of one of its tunings, or an array with the MIDI note of each open string |
 | `maxVoicings` | `32` | most voicings to return |
 | `options` | `{}` | `noBarres: true` leaves out voicings where a finger lies across three or more strings. Two are allowed, as in the small F (`xx3211`) |
