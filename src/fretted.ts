@@ -465,8 +465,15 @@ const BARRE_BONUS = 35;
  * Score the fingering of a voicing: at most BARRE_BONUS
  */
 function scoreFingering(frets: number[], numStrings: number): number {
-  const { barres, isPractical, penalty } = computeFingersAndBarres(frets, numStrings);
-  return (barres.length > 0 ? BARRE_BONUS : 0) - penalty - (isPractical ? 0 : 300);
+  const { fingers, barres, isPractical, penalty } = computeFingersAndBarres(frets, numStrings);
+  let score = (barres.length > 0 ? BARRE_BONUS : 0) - penalty - (isPractical ? 0 : 300);
+  if (numStrings >= 6 && barres.length > 0) {
+    // A barre that starts above the bass string, with the bass fretted by another finger, is awkward
+    // unless it only covers two neighbouring strings
+    const first = fingers.indexOf(1);
+    if (first > frets.findIndex(f => f >= 0) && fingers.lastIndexOf(1) - first >= 2) score -= 30;
+  }
+  return score;
 }
 
 /**
@@ -501,10 +508,10 @@ function scoreShape(
   const fewStrings = frets.length <= 4;
 
   // Coverage of the chord's notes
-  let score = 100 + Math.round((distinctNotes / parsed.targetPitchClasses.length) * 120);
+  const isGuitar = frets.length >= 6;
+  let score = 100 + Math.round((distinctNotes / parsed.targetPitchClasses.length) * (isGuitar ? 50 : 120));
 
   // The right note in the bass, or an inversion, which is heard most clearly on a guitar
-  const isGuitar = frets.length >= 6;
   if (lowest % 12 === parsed.bassPitchClass && !lightStrumming) score += 90;
   else if (!isGuitar) score += 30;
 
@@ -515,8 +522,23 @@ function scoreShape(
   if (maxFret === 0 && lightStrumming) minFret = 0;
   if (minFret !== Infinity) {
     const span = maxFret - minFret;
-    score += fewStrings ? Math.max(-20, (4 - span) * 10) : (4 - span) * 20;
+    score += fewStrings ? Math.max(-20, (4 - span) * 10) : (4 - span) * (isGuitar ? 10 : 20);
     score += Math.max(0, (12 - minFret) * (lightStrumming ? 7 : 4));
+  }
+
+  if (isGuitar) {
+    // The first three frets are where most players look first, but a full barre is hardest at the nut
+    if (maxFret <= 3) score += 30;
+    if (minFret !== Infinity && minFret > 7) score -= 10 * (minFret - 7);
+    if (minFret === 1 && frets[0] === 1 && frets[frets.length - 1] === 1) score -= 20;
+
+    // Low notes close together sound muddy, and so does a 2nd or 4th next to the bass
+    const bassString = frets.findIndex(f => f >= 0);
+    const nextString = frets.findIndex((f, i) => i > bassString && f >= 0);
+    const next = tuning[nextString] + frets[nextString];
+    const gap = next - tuning[bassString] - frets[bassString];
+    if (gap > 0 && gap <= 3) score -= 35;
+    if (!parsed.isSlash && [1, 2, 5].includes((next - parsed.rootPitchClass) % 12)) score -= 30;
   }
 
   // Closed 4-string chop chord / movable shape
@@ -524,7 +546,7 @@ function scoreShape(
 
   // Open strings help near the nut, but are awkward to mix with notes higher up the neck
   const fretsPastOpenPosition = Math.max(0, maxFret - 4);
-  score += open * (fretsPastOpenPosition === 0 ? 25 : -10 * fretsPastOpenPosition);
+  score += open * (fretsPastOpenPosition === 0 ? (isGuitar ? 12 : 25) : -10 * fretsPastOpenPosition);
 
   // Sounding strings are good, muted ones bad, and worse between sounding ones
   return score + (frets.length - muted) * 15 - muted * (lightStrumming ? 60 : 15) - innerMutes * 35;

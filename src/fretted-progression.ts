@@ -121,7 +121,7 @@ interface Option {
 /** The voicings and fingerings to choose from for a chord */
 function listOptions(instrumentName: InstrumentName, key: string, suffix: string, tuning?: string | number[]): Option[] {
   const voicings = generateChordVoicings(instrumentName, key, suffix, tuning, VOICINGS_PER_CHORD);
-  const { bassPitchClass } = parseChordInfo(key, suffix);
+  const { bassPitchClass, targetPitchClasses } = parseChordInfo(key, suffix);
   const lowestString = (v: GeneratedPosition) => v.pitchClasses.findIndex(pc => pc >= 0);
   const rightBass = hasBassStrings(instrumentName, tuning)
     ? voicings.filter(v => v.pitchClasses[lowestString(v)] === bassPitchClass)
@@ -130,7 +130,8 @@ function listOptions(instrumentName: InstrumentName, key: string, suffix: string
   return (rightBass.length > 0 ? rightBass : voicings).flatMap(alternativeFingerings)
     .map(voicing => {
       // Fewer notes are always easier to change to, so keep the solver from thinning chords out
-      const missing = Math.max(0, voicing.frets.filter(f => f < 0).length - 2);
+      let missing = Math.max(0, voicing.frets.filter(f => f < 0).length - 2);
+      if (voicing.frets.length >= 6) missing += targetPitchClasses.filter(pc => !voicing.pitchClasses.includes(pc)).length;
       return { voicing, grip: gripOf(voicing), cost: discomfort(voicing) * POINTS_PER_COST + missing * THIN_CHORD - voicing.score };
     });
 }

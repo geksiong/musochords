@@ -47,7 +47,7 @@ describe('calculateChordChangeCost', () => {
 describe('solveFrettedProgression', () => {
   it('uses the usual open chords', () => {
     expect(shapes(['G', 'C', 'D'])).toEqual(['320003', 'x32010', 'xx0232']);
-    expect(shapes(['Am', 'F', 'C', 'G'])).toEqual(['x02210', '133211', 'x32010', '320003']);
+    expect(shapes(['Am', 'F', 'C', 'G'])).toEqual(['x02210', 'xx3211', 'x32010', '320003']);
   });
 
   it('stays near the nut on ukulele, on all strings', () => {

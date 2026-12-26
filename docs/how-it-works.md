@@ -67,11 +67,11 @@ Because this is the slowest step, a shape is first scored without it. If even th
 | What | Points |
 |---|---|
 | Any shape | 100 |
-| Share of the chord's notes present | up to 120 |
+| Share of the chord's notes present | up to 120 (50 on a guitar) |
 | Right note in the bass | 90, otherwise 30 (0 on a guitar) |
-| Small stretch | 20 per fret under 4, minus 20 per fret over (about half that on four strings) |
+| Small stretch | 20 per fret under 4, minus 20 per fret over (about half that on a guitar or four strings) |
 | Low on the neck | 4 per fret below the 12th |
-| Each open string | 25 if nothing is above fret 4; otherwise minus 10 for each fret above it |
+| Each open string | 25 (12 on a guitar) if nothing is above fret 4; otherwise minus 10 for each fret above it |
 | Each sounding string | 15 |
 | Each muted string | −15, and −35 more if between sounding ones |
 | Lowest string muted, on a guitar | 30, or 45 if the next is too |
@@ -79,6 +79,17 @@ Because this is the slowest step, a shape is first scored without it. If even th
 | Index-finger barre | 35 |
 | Each other finger lying flat | −20 |
 | Fingering not playable | −500 or more |
+
+On a guitar these count too:
+
+| What | Points |
+|---|---|
+| Nothing above the 3rd fret | 30 |
+| Lowest fret above the 7th | −10 per fret above it |
+| Two lowest notes no more than a minor third apart, which sounds muddy | −35 |
+| A 2nd or 4th next to the bass, except in slash chords | −30 |
+| Full six-string barre at the 1st fret, where it is hardest to press | −20 |
+| Index finger lying across three or more strings, with another finger on the bass string | −30 |
 
 Many of the usual guitar shapes leave out the lowest strings, such as `x x 0 2 3 2` for D, so muting those costs less than muting others. "Guitar" here means any instrument with six or more strings.
 
@@ -88,15 +99,15 @@ For C major on guitar the best are:
 
 | Shape | Score | |
 |---|---|---|
-| `x 3 2 0 1 0` | 534 | the first C chord everyone learns |
-| `x 3 5 5 5 3` | 511 | the A-shape barre |
-| `x 3 2 0 1 3` | 509 | the open C with a high G |
-| `8 10 10 9 8 8` | 491 | the E-shape barre |
-| `x 3 2 0 x 0` | 485 | the open C without its upper C |
+| `x 3 2 0 1 0` | 448 | the first C chord everyone learns |
+| `x 3 2 0 1 3` | 436 | the open C with a high G |
+| `x 3 5 5 5 3` | 421 | the A-shape barre |
+| `x 3 2 0 1 x` | 406 | the open C without its top string |
+| `8 10 10 9 8 8` | 391 | the E-shape barre |
 
 The 32 best are returned, listed from the nut upwards.
 
-The weights are a matter of taste, adjusted until the standard shapes came out near the top. [The comparison](comparison.md#checking-against-a-hand-made-database) tests the result against a hand-made database.
+The weights are a matter of taste, adjusted until the standard shapes came out near the top. For guitar, `test/usual-guitar-shapes.test.ts` lists the expected first shape of 60 common chords; 57 come first, and F♯m7, Fmaj7 and Am/G do not yet. [The comparison](comparison.md#checking-against-a-hand-made-database) tests the result against a hand-made database.
 
 ### From one chord to the next
 
@@ -117,14 +128,14 @@ The cost of a change:
 
 Each unit is worth 4 points of the shape's own score, so an easier change never brings in a much worse shape. Fingerings that stretch, or skip a finger for no reason, cost a little extra.
 
-On instruments with five or more strings, lowest first, only shapes with the right bass note are used. Otherwise a D minor would often turn into D minor over F, just because it is nearby. Shapes with more than two muted strings cost extra, because fewer notes are always easier to change to.
+On instruments with five or more strings, lowest first, only shapes with the right bass note are used. Otherwise a D minor would often turn into D minor over F, just because it is nearby. Shapes with more than two muted strings cost extra, as do guitar shapes that lack a note of the chord, because fewer notes are always easier to change to.
 
 For `C G Am F`, choosing each chord alone and choosing them together gives the same shapes, but better fingers for G. For `Bb Eb F` the shapes change too:
 
 | | B♭ | E♭ | F |
 |---|---|---|---|
-| Alone | `x 1 3 3 3 1` | `x 6 8 8 8 6` | `1 3 3 2 1 1` |
-| Together | `x 1 3 3 3 1` | `x 6 5 3 4 3` | `x x 3 2 1 1` |
+| Alone | `x 1 3 3 3 1` | `x 6 8 8 8 6` | `x x 3 2 1 1` |
+| Together | `x 1 3 3 3 1` | `x x 1 3 4 3` | `x x 3 2 1 1` |
 
 ## Keyboard
 
