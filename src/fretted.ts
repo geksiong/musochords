@@ -641,6 +641,10 @@ function scoreShape(
     const gap = next - tuning[bassString] - frets[bassString];
     if (gap > 0 && gap <= 3) score -= 35;
     if (!parsed.isSlash && [1, 2, 5].includes((next - parsed.rootPitchClass) % 12)) score -= 30;
+
+    // The bass of a slash chord should sound low. From the 5th fret of the 4th string up, the same note is
+    // within reach an octave lower: Am/G is 302210, not xx5555.
+    if (parsed.isSlash && frets[bassString] > 4 && bassString >= frets.length - 4) score -= 10;
   }
 
   // Closed 4-string chop chord / movable shape

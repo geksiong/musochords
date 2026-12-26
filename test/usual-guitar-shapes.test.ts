@@ -64,10 +64,19 @@ const USUAL_SHAPES: [chord: string, ...shapes: string[]][] = [
   ['C/G', '332010'],
   ['C/E', '032010'],
   ['Am/G', '302210'],
+  ['G/D', 'xx0003'],
+  ['D/A', 'x00232'],
+  ['D/C', 'x30232'],
+  ['F/C', 'x33211'],
+  ['F/A', 'x03211'],
+  ['Am/F#', '202210'],
+  ['Am7/G', '302010'],
+  ['Em/D', 'xx0000'],
+  ['A7/Eb', 'xx1223'],
 ];
 
 // Still open on another shape. Take a chord off this list once it opens on a usual one.
-const KNOWN_EXCEPTIONS = ['F#m7', 'Fmaj7', 'Am/G'];
+const KNOWN_EXCEPTIONS = ['F#m7', 'Fmaj7'];
 
 const listShapes = (chord: string) => {
   const [key, suffix] = splitRoot(chord)!;

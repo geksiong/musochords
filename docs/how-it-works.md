@@ -91,6 +91,7 @@ On a guitar these count too:
 | Lowest fret above the 7th | −10 per fret above it |
 | Two lowest notes no more than a minor third apart, which sounds muddy | −35 |
 | A 2nd or 4th next to the bass, except in slash chords | −30 |
+| Bass of a slash chord at the 5th fret of the D string or higher | −10 |
 | Full six-string barre at the 1st fret, where it is hardest to press | −20 |
 | Index finger lying across three or more strings, with another finger on the bass string | −30 |
 
@@ -110,7 +111,7 @@ For C major on guitar the best are:
 
 The 32 best are returned, listed from the nut upwards.
 
-The weights are a matter of taste, adjusted until the standard shapes came out near the top. For guitar, `test/usual-guitar-shapes.test.ts` lists the expected first shape of 60 common chords; 57 come first, and F♯m7, Fmaj7 and Am/G do not yet. `test/usual-ukulele-shapes.test.ts` does the same for ukulele, where 71 of 75 come first. [The comparison](comparison.md#checking-against-a-hand-made-database) tests the result against a hand-made database.
+The weights are a matter of taste, adjusted until the standard shapes came out near the top. For guitar, `test/usual-guitar-shapes.test.ts` lists the expected first shape of 69 common chords; 67 come first, and F♯m7 and Fmaj7 do not yet. `test/usual-ukulele-shapes.test.ts` does the same for ukulele, where 71 of 75 come first. [The comparison](comparison.md#checking-against-a-hand-made-database) tests the result against a hand-made database.
 
 ### Without barres
 
