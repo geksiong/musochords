@@ -28,31 +28,41 @@ function handPosition(places: (FingerPlace | undefined)[]): number | null {
 
 const middle = (strings: number[]) => (strings[0] + strings[strings.length - 1]) / 2;
 
+/** What changing to and from a voicing depends on */
+interface Grip {
+  places: (FingerPlace | undefined)[];
+  hand: number | null;
+}
+
+function gripOf(voicing: GeneratedPosition): Grip {
+  const places = placeFingers(voicing);
+  return { places, hand: handPosition(places) };
+}
+
 /**
  * How much work it is to change from one voicing to another, for the fretting hand: 0 if nothing
  * moves. Fingers that stay down cost nothing, and fingers that slide along their strings cost less
  * than those that are lifted and put down elsewhere.
  */
 export function calculateChordChangeCost(from: GeneratedPosition, to: GeneratedPosition): number {
-  const before = placeFingers(from);
-  const after = placeFingers(to);
-  const handBefore = handPosition(before);
-  const handAfter = handPosition(after);
-  const shift = handBefore === null || handAfter === null ? 0 : handAfter - handBefore;
+  return changeGrip(gripOf(from), gripOf(to));
+}
+
+function changeGrip(from: Grip, to: Grip): number {
+  const shift = from.hand === null || to.hand === null ? 0 : to.hand - from.hand;
 
   let cost = Math.abs(shift) * 2;
   for (let finger = 1; finger <= 4; finger++) {
-    const a = before[finger];
-    const b = after[finger];
+    const a = from.places[finger];
+    const b = to.places[finger];
     if (!a && !b) continue;
     if (!b) cost += 0.5; // lifted
     else if (!a) cost += 1; // put down
     else {
-      const across = Math.abs(middle(b.strings) - middle(a.strings));
-      const sameStrings = a.strings.join() === b.strings.join();
+      const sameStrings = a.strings.length === b.strings.length && a.strings.every((string, i) => string === b.strings[i]);
       if (sameStrings && a.fret === b.fret) continue; // stays down
       if (sameStrings) cost += 0.5 + 0.5 * Math.abs(b.fret - a.fret - shift); // slides
-      else cost += 2 + 0.5 * across + 0.5 * Math.abs(b.fret - a.fret - shift);
+      else cost += 2 + 0.5 * Math.abs(middle(b.strings) - middle(a.strings)) + 0.5 * Math.abs(b.fret - a.fret - shift);
     }
   }
   return cost;
@@ -104,6 +114,7 @@ function hasBassStrings(instrumentName: InstrumentName, tuning?: string | number
 
 interface Option {
   voicing: GeneratedPosition;
+  grip: Grip;
   cost: number;
 }
 
@@ -120,7 +131,7 @@ function listOptions(instrumentName: InstrumentName, key: string, suffix: string
     .map(voicing => {
       // Fewer notes are always easier to change to, so keep the solver from thinning chords out
       const missing = Math.max(0, voicing.frets.filter(f => f < 0).length - 2);
-      return { voicing, cost: discomfort(voicing) * POINTS_PER_COST + missing * THIN_CHORD - voicing.score };
+      return { voicing, grip: gripOf(voicing), cost: discomfort(voicing) * POINTS_PER_COST + missing * THIN_CHORD - voicing.score };
     });
 }
 
@@ -151,7 +162,7 @@ export function solveFrettedProgression(
   const path = findCheapestPath(
     stages,
     option => option.cost,
-    (from, to) => calculateChordChangeCost(from.voicing, to.voicing) * POINTS_PER_COST,
+    (from, to) => changeGrip(from.grip, to.grip) * POINTS_PER_COST,
     true
   );
   return stageOf.map(i => (i === -1 ? null : path[i].voicing));

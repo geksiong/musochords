@@ -167,7 +167,7 @@ Choosing the cheapest next chord each time is easy, but can lead into a corner t
 
 With 60 candidates per chord, eight chords have 60⁸ possible paths. The Viterbi algorithm avoids trying them: the best way to reach a voicing depends only on the best ways to reach the voicings before it. Each step compares 60 × 60 pairs, so the work grows with the length of the song rather than exploding.
 
-Songs repeat, so the change from the last chord back to the first counts too. The search is run from every starting voicing, and the cheapest complete loop wins, so no other loop scores better.
+Songs repeat, so the change from the last chord back to the first counts too. In principle the search has to be run from every starting voicing. One pass backwards from the end first gives the least that each start could cost. The most promising are then searched in turn, until none of the rest could beat the best loop found. The result is still the cheapest loop there is, but most starts are never searched.
 
 `Dm7 G7 Cmaj7` in the default style:
 
