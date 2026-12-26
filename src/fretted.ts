@@ -331,6 +331,7 @@ export interface FingeringResult {
 
 const FLATTENED_FINGER_PENALTY = 20;
 const STRETCH_PENALTY = 60;
+const BLOCKED_STRINGS_PENALTY = 150;
 
 /**
  * Splits strings pressed at the same fret into runs that one flattened finger can cover:
@@ -464,6 +465,15 @@ export function computeFingersAndBarres(frets: number[], numStrings: number): Fi
     for (let i = 1; i < used.length; i++) {
       const reach = used[i] - used[i - 1] + (used[i - 1] === 1 ? 1 : 0);
       penalty += Math.max(0, fretOf(used[i]) - fretOf(used[i - 1]) - reach) * STRETCH_PENALTY;
+    }
+
+    // A flattened finger gets in the way of the strings after it. Nothing can ring open there, nor can
+    // other fingers curl round in front of it, as in 332210. Only the index finger fits behind it.
+    for (const finger of used.filter(f => f > 1)) {
+      const last = fingers.lastIndexOf(finger);
+      if (last === fingers.indexOf(finger)) continue;
+      const isBlocked = frets.some((f, s) => s > last && (f === 0 || (f > 0 && f < frets[last] && fingers[s] > 1)));
+      if (isBlocked) penalty += BLOCKED_STRINGS_PENALTY;
     }
   }
 

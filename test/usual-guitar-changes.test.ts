@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { computeFingersAndBarres, generateChordVoicings, solveFrettedProgression } from '../src/index.js';
 
 // Common progressions with the shapes a guitarist would use, "/" between equally usual ones.
-// Not there yet: Bb Eb F, Cm Ab Eb Bb, and C G/B Am Am/G F.
+// Not there yet: Bb Eb F, and Cm Ab Eb Bb.
 const USUAL_CHANGES: [chords: string, shapes: string][] = [
   ['G C D', '320003/320033 x32010 xx0232'],
   ['G D Em C', '320003/320033 xx0232 022000 x32010'],
@@ -39,6 +39,7 @@ const USUAL_CHANGES: [chords: string, shapes: string][] = [
   ['Cm7 F7 Bbmaj7', 'x35343 131211 x13231'],
   ['Bm7b5 E7 Am', 'x2323x/x20201 020100/022130 x02210'],
   ['C G/B Am G', 'x32010 x20003/x20033 x02210 320003/320033'],
+  ['C G/B Am Am/G F', 'x32010 x20003/x20033/x2000x x02210 302210/3x2210 xx3211'],
   ['D D/F# G', 'xx0232 200232/2x0232 320003/320033'],
   ['D Dsus4 D Dsus2', 'xx0232 xx0233 xx0232 xx0230'],
 ];
@@ -83,6 +84,12 @@ describe('fingerings', () => {
     expect(computeFingersAndBarres([3, 2, 0, 0, 0, 3], 6).penalty).toBe(0);
     const shapes = generateChordVoicings('guitar', 'C', 'm').sort((a, b) => b.score - a.score);
     expect(shapes.slice(0, 10).map(v => showFrets(v.frets))).not.toContain('x31013');
+  });
+
+  it('does not flatten a finger across strings that others have to reach past, as in Am/G 332210', () => {
+    expect(computeFingersAndBarres([3, 3, 2, 2, 1, 0], 6).penalty).toBeGreaterThanOrEqual(150);
+    expect(computeFingersAndBarres([-1, 3, 2, 3, 3, 3], 6).penalty).toBeLessThan(50); // C9
+    expect(generateChordVoicings('guitar', 'A', 'm/G').map(v => showFrets(v.frets))).not.toContain('332210');
   });
 
   it('uses another usual fingering where it helps, as for G before C', () => {
