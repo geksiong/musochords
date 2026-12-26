@@ -1,6 +1,6 @@
 {
   "name": "musochords",
-  "version": "0.3.6",
+  "version": "0.3.7",
   "private": true,
   "description": "Chord voicings for guitar and other fretted instruments, and for keyboard",
   "license": "MIT",
