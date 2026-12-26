@@ -92,8 +92,10 @@ On a guitar these count too:
 | Two lowest notes no more than a minor third apart, which sounds muddy | −35 |
 | A 2nd or 4th next to the bass, except in slash chords | −30 |
 | Bass of a slash chord at the 5th fret of the D string or higher | −10 |
+| Bass of a slash chord on the top three strings | −20 |
 | Full six-string barre at the 1st fret, where it is hardest to press | −20 |
-| Index finger lying across three or more strings, with another finger on the bass string | −30 |
+| Index finger lying across three or more strings, with another finger on the bass string. Slash chords with an unbroken barre, as in A/C♯ (`x 4 2 2 2 5`), are excepted | −30 |
+| Little finger two frets above the middle finger, across two or more strings, beside an open string, as in B minor `x 2 0 4 0 2` | −100 |
 
 Many of the usual guitar shapes leave out the lowest strings, such as `x x 0 2 3 2` for D, so muting those costs less than muting others. "Guitar" here means any instrument with six or more strings.
 
@@ -111,11 +113,11 @@ For C major on guitar the best are:
 
 The 32 best are returned, listed from the nut upwards.
 
-The weights are a matter of taste, adjusted until the standard shapes came out near the top. For guitar, `test/usual-guitar-shapes.test.ts` lists the expected first shape of 69 common chords; 67 come first, and F♯m7 and Fmaj7 do not yet. `test/usual-ukulele-shapes.test.ts` does the same for ukulele, where 71 of 75 come first. [The comparison](comparison.md#checking-against-a-hand-made-database) tests the result against a hand-made database.
+The weights are a matter of taste, adjusted until the standard shapes came out near the top. For guitar, `test/usual-guitar-shapes.test.ts` lists the expected first shape of 74 common chords; 72 come first, and F♯m7 and Fmaj7 do not yet. `test/usual-ukulele-shapes.test.ts` does the same for ukulele, where 71 of 75 come first. [The comparison](comparison.md#checking-against-a-hand-made-database) tests the result against a hand-made database.
 
 ### Without barres
 
-With the `noBarres` option, shapes where a finger lies across three or more strings are left out during the search, so the list is still full. The usual shapes of many chords are then gone, so on a guitar the rest are scored a little differently: the points for a barre no longer count, a second half barre costs 40, a muted string between sounding ones costs 60 more, and the 5th in the bass gains 45. Stretches where the higher finger crosses to a thicker string cost 60, as in G minor `3 1 0 0 3 3` or C minor `x 3 1 0 1 3`, and 40 more if the little finger has an open string beside it, as in B minor `x 2 0 4 0 2`. B♭ then opens on `x 1 3 3 3 x` and B minor on `x 2 4 4 3 x`, and the easy `x x 4 4 3 2` is on the list.
+With the `noBarres` option, shapes where a finger lies across three or more strings are left out during the search, so the list is still full. The usual shapes of many chords are then gone, so on a guitar the rest are scored a little differently: the points for a barre no longer count, a second half barre costs 40, a muted string between sounding ones costs 60 more, and the 5th in the bass gains 45. Stretches where the higher finger crosses to a thicker string cost 60, as in G minor `3 1 0 0 3 3` or C minor `x 3 1 0 1 3`. B♭ then opens on `x 1 3 3 3 x` and B minor on `x 2 4 4 3 x`, and the easy `x x 4 4 3 2` is on the list.
 
 ### From one chord to the next
 

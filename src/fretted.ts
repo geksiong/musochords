@@ -208,7 +208,7 @@ function findBestVoicings(
       if (shapeScore + (noBarres ? FIFTH_IN_BASS : BARRE_BONUS) < worstKept) return;
       const fingering = computeFingersAndBarres(frets, numStrings);
       if (noBarres && hasWideBarre(fingering.fingers)) return;
-      const score = shapeScore + scoreFingering(frets, numStrings, fingering, lightStrumming)
+      const score = shapeScore + scoreFingering(frets, fingering, parsed.isSlash, lightStrumming)
         - (noBarres ? costOfAvoidingBarres(frets, fingering, tuning, parsed, innerMutes) : 0);
       if (score > 0 && score >= worstKept) {
         keep({ frets: [...frets], score, lowestWindow: Math.max(1, maxFret - maxSpan) });
@@ -226,7 +226,6 @@ const SECOND_HALF_BARRE = 40;
 const INNER_MUTE = 60;
 const FIFTH_IN_BASS = 45;
 const CROSSED_STRETCH = 60;
-const PINKY_BY_OPEN_STRING = 40;
 
 /**
  * Without barres the usual shapes of many chords are gone. Of the rest, prefer those that a beginner
@@ -247,18 +246,27 @@ function costOfAvoidingBarres(
 /**
  * Reaching two frets up is harder when the higher finger is on a thicker string: from the index to the
  * middle finger, as in Gm (310033), or from the middle to the ring or little finger across two or more
- * strings, as in Cm (x31013 or x35043) and Bm (x20402). In the last two the little finger must also stay
- * clear of the open string beside it.
+ * strings, as in Cm (x31013).
  */
 function costOfCrossedStretches(frets: number[], fingers: number[]): number {
   const [index, middle, ring, pinky] = [1, 2, 3, 4].map(finger => fingers.indexOf(finger));
   let cost = 0;
   if (index >= 0 && middle >= 0 && middle < index && frets[middle] - frets[index] >= 2) cost += CROSSED_STRETCH;
   for (const higher of [ring, pinky]) {
-    if (higher < 0 || middle - higher < 2 || frets[higher] - frets[middle] < 2) continue;
-    cost += CROSSED_STRETCH + (higher === pinky && frets[pinky + 1] === 0 ? PINKY_BY_OPEN_STRING : 0);
+    if (higher >= 0 && middle - higher >= 2 && frets[higher] - frets[middle] >= 2) cost += CROSSED_STRETCH;
   }
-  return cost;
+  // Charged for all guitar chords already
+  return isPinkyCramped(frets, fingers) ? cost - CROSSED_STRETCH : cost;
+}
+
+/**
+ * Whether the little finger reaches two frets up from the middle finger, back across two or more strings,
+ * and must stay clear of an open string beside it: Bm as x20402, or Cm as x35043
+ */
+function isPinkyCramped(frets: number[], fingers: number[]): boolean {
+  const middle = fingers.indexOf(2);
+  const pinky = fingers.indexOf(4);
+  return pinky >= 0 && middle - pinky >= 2 && frets[pinky] - frets[middle] >= 2 && frets[pinky + 1] === 0;
 }
 
 /** Whether any finger lies across three or more strings. Two, as in the small F (xx3211), are easy. */
@@ -556,6 +564,7 @@ function lowestMidi(frets: number[], tuning: number[]): number {
 }
 
 const BARRE_BONUS = 35;
+const CRAMPED_PINKY = 100;
 // On a ukulele the bonus must not outweigh a shape nearer the nut: Dm7 is 2213, not 5555
 const LIGHT_BARRE_BONUS = 10;
 
@@ -563,16 +572,22 @@ const LIGHT_BARRE_BONUS = 10;
  * Score the fingering of a voicing: at most BARRE_BONUS
  */
 function scoreFingering(
-  frets: number[], numStrings: number, fingering: FingeringResult, lightStrumming: boolean
+  frets: number[], fingering: FingeringResult, isSlash: boolean, lightStrumming: boolean
 ): number {
   const { fingers, barres, isPractical, penalty } = fingering;
   const barreBonus = lightStrumming ? LIGHT_BARRE_BONUS : BARRE_BONUS;
   let score = (barres.length > 0 && !frets.includes(0) ? barreBonus : 0) - penalty - (isPractical ? 0 : 300);
-  if (numStrings >= 6 && barres.length > 0) {
-    // A barre that starts above the bass string, with the bass fretted by another finger, is awkward
-    // unless it only covers two neighbouring strings
-    const first = fingers.indexOf(1);
-    if (first > frets.findIndex(f => f >= 0) && fingers.lastIndexOf(1) - first >= 2) score -= 30;
+  if (frets.length >= 6) {
+    if (barres.length > 0) {
+      // A barre that starts above the bass string, with the bass fretted by another finger, is awkward
+      // unless it only covers two neighbouring strings. Slash chords are often played like that, if no
+      // other finger is in the middle of the barre, as in A/C# (x42225).
+      const first = fingers.indexOf(1);
+      const last = fingers.lastIndexOf(1);
+      const isUsual = isSlash && fingers.slice(first, last + 1).every(finger => finger === 1);
+      if (!isUsual && first > frets.findIndex(f => f >= 0) && last - first >= 2) score -= 30;
+    }
+    if (isPinkyCramped(frets, fingers)) score -= CRAMPED_PINKY;
   }
   return score;
 }
@@ -645,6 +660,7 @@ function scoreShape(
     // The bass of a slash chord should sound low. From the 5th fret of the 4th string up, the same note is
     // within reach an octave lower: Am/G is 302210, not xx5555.
     if (parsed.isSlash && frets[bassString] > 4 && bassString >= frets.length - 4) score -= 10;
+    if (parsed.isSlash && bassString >= frets.length - 3) score -= 20;
   }
 
   // Closed 4-string chop chord / movable shape

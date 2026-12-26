@@ -73,6 +73,11 @@ const USUAL_SHAPES: [chord: string, ...shapes: string[]][] = [
   ['Am7/G', '302010'],
   ['Em/D', 'xx0000'],
   ['A7/Eb', 'xx1223'],
+  ['A/C#', 'x4222x', 'x42225'],
+  ['B/D#', 'x6444x', 'x64447'],
+  ['Ab/C', 'x3111x', 'x31114'],
+  ['Bb/D', 'xx0331'],
+  ['Dm/C', 'x30231'],
 ];
 
 // Still open on another shape. Take a chord off this list once it opens on a usual one.
