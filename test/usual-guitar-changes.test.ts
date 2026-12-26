@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { computeFingersAndBarres, generateChordVoicings, solveFrettedProgression } from '../src/index.js';
 
 // Common progressions with the shapes a guitarist would use, "/" between equally usual ones.
-// Not there yet: Bb Eb F, and Cm Ab Eb Bb.
 const USUAL_CHANGES: [chords: string, shapes: string][] = [
   ['G C D', '320003/320033 x32010 xx0232'],
   ['G D Em C', '320003/320033 xx0232 022000 x32010'],
@@ -27,6 +26,8 @@ const USUAL_CHANGES: [chords: string, shapes: string][] = [
   ['F Bb C', 'xx3211/133211 x13331 x32010/x35553'],
   ['F Dm Bb C', 'xx3211/133211 xx0231 x13331 x32010/x35553'],
   ['Cm Fm G7', 'x35543 133111 320001/353433'],
+  ['Bb Eb F', 'x13331 x68886/x65343/xx1343 133211/xx3211'],
+  ['Cm Ab Eb Bb', 'x35543 466544/xx6544 x68886/x65343 x13331/688766'],
   ['Bb Gm Eb F', 'x13331 355333 x68886/x65343 133211/xx3211'],
   ['F#m Bm C#m', '244222 x24432 x46654'],
   ['C C7 F Fm', 'x32010 x32310 xx3211/133211 133111/xx3111'],

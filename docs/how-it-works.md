@@ -198,7 +198,7 @@ For live playing, where the rest of the song is not known, `getVoiceLedVoicing` 
 ## Weak points
 
 - **The weights are opinions.** The guitar ones have been checked against standard shapes; the keyboard ones have not been tested with listeners or against published voicings.
-- **The cost of a guitar chord change is a guess.** It has been checked against 40 common progressions, of which 38 come out with the usual shapes (`test/usual-guitar-changes.test.ts`), but not against recordings or tablature. It ignores tempo and style.
+- **The cost of a guitar chord change is a guess.** It has been checked against 40 common progressions, which all come out with usual shapes (`test/usual-guitar-changes.test.ts`), but not against recordings or tablature. It ignores tempo and style.
 - **Other four-string instruments have had less attention.** The bonus for pressing every string suits mandolin, but may push the others too high on the neck.
 - **Shapes always include the root, except on ukulele.** Guitarists often leave it to the bass player.
 - **Fingering is by rule.** It does not know hand sizes, or that frets are closer together higher up. A thumb over the neck is not considered.
