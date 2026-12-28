@@ -93,6 +93,7 @@ On a guitar these count too:
 | A 2nd or 4th next to the bass, except in slash chords | −30 |
 | Bass of a slash chord at the 5th fret of the D string or higher | −10 |
 | Bass of a slash chord on the top three strings | −20 |
+| Only three strings sound, unless the chord has just two notes, as power chords do | −50 |
 | Full six-string barre at the 1st fret, where it is hardest to press | −20 |
 | Index finger lying across three or more strings, with another finger on the bass string. Slash chords with an unbroken barre, as in A/C♯ (`x 4 2 2 2 5`), are excepted | −30 |
 | Little finger two frets above the middle finger, across two or more strings, beside an open string, as in B minor `x 2 0 4 0 2` | −100 |
@@ -147,7 +148,7 @@ The cost of a change:
 
 Each unit is worth 4 points of the shape's own score, so an easier change never brings in a much worse shape. Fingerings that stretch, or skip a finger for no reason, cost a little extra. So does any fingering but the shape's usual one: 1 unit for those players use as well, such as 3-2-4 for G, and 5 for the rest. Without that, the solver saves tiny movements with fingers nobody would use.
 
-On instruments with five or more strings, lowest first, only shapes with the right bass note are used. Otherwise a D minor would often turn into D minor over F, just because it is nearby. Shapes with more than two muted strings cost extra, as do guitar shapes that lack a note of the chord or mute a low open string that has the bass note, because fewer notes are always easier to change to.
+On instruments with five or more strings, lowest first, only shapes with the right bass note are used. Otherwise a D minor would often turn into D minor over F, just because it is nearby. When there are limits on the shapes, the 5th in the bass will do too, as in C `x x 5 5 5 8`. Shapes with more than two muted strings cost extra, as do guitar shapes that lack a note of the chord or mute a low open string that has the bass note, because fewer notes are always easier to change to.
 
 For `C G Am F`, choosing each chord alone and choosing them together gives the same shapes, but better fingers for G. For `Bb Eb F` the shapes change too:
 

@@ -603,6 +603,7 @@ function lowestMidi(frets: number[], tuning: number[]): number {
 
 const BARRE_BONUS = 35;
 const CRAMPED_PINKY = 100;
+const THIN_SHAPE = 50;
 // On a ukulele the bonus must not outweigh a shape nearer the nut: Dm7 is 2213, not 5555
 const LIGHT_BARRE_BONUS = 10;
 
@@ -686,6 +687,9 @@ function scoreShape(
     if (maxFret <= 3) score += 30;
     if (minFret !== Infinity && minFret > 7) score -= 10 * (minFret - 7);
     if (minFret === 1 && frets[0] === 1 && frets[frets.length - 1] === 1) score -= 20;
+
+    // Three strings sound thin, unless it is a power chord
+    if (frets.length - muted < 4 && parsed.targetPitchClasses.length > 2) score -= THIN_SHAPE;
 
     // Low notes close together sound muddy, and so does a 2nd or 4th next to the bass
     const bassString = frets.findIndex(f => f >= 0);

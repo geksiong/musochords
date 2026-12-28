@@ -67,6 +67,13 @@ describe('limits on the hand', () => {
     expect(list('guitar', 'G', '', { maxFret: 3 }).every(v => fits(v, { maxFret: 3 }))).toBe(true);
   });
 
+  it('do not lead to thin shapes where there are fuller ones', () => {
+    const options = { maxStretch: 2, minFret: 5, maxFret: 9 };
+    expect(showFrets(best(list('guitar', 'C', '', options)))).toBe('xx5558');
+    const solved = solveFrettedProgression('guitar', ['Am', 'Dm', 'E7', 'F', 'G', 'C'], undefined, options);
+    expect(solved.map(v => v!.frets.filter(f => f >= 0).length).filter(count => count < 4)).toEqual([]);
+  });
+
   it('apply to progressions', () => {
     const options = { maxStretch: 2, minFret: 5, maxFret: 9 };
     const solved = solveFrettedProgression('guitar', ['Am', 'Dm', 'E7', 'F', 'G'], undefined, options);

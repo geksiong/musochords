@@ -138,8 +138,10 @@ function listOptions(
 ): Option[] {
   const voicings = generateChordVoicings(instrumentName, key, suffix, tuning, VOICINGS_PER_CHORD, options);
   const { bassPitchClass, rootPitchClass, targetPitchClasses, isSlash } = parseChordInfo(key, suffix);
-  // Without barres the 5th will do as well, as in the easy Bm (xx4432)
-  const goodBass = options?.noBarres && !isSlash ? [bassPitchClass, (rootPitchClass + 7) % 12] : [bassPitchClass];
+  // Within limits the 5th will do as well, as in the easy Bm (xx4432), or C (xx5558) at the 5th fret
+  const { noBarres, maxStretch, minFret, maxFret } = options ?? {};
+  const isLimited = noBarres || [maxStretch, minFret, maxFret].some(limit => limit !== undefined);
+  const goodBass = isLimited && !isSlash ? [bassPitchClass, (rootPitchClass + 7) % 12] : [bassPitchClass];
   const lowestString = (v: GeneratedPosition) => v.pitchClasses.findIndex(pc => pc >= 0);
   const midi = openStrings(instrumentName, tuning);
   const rightBass = hasBassStrings(midi)
