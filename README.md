@@ -21,6 +21,7 @@ generateChordVoicings('guitar', 'A', 'm7/G');            // slash chord; '/E' fo
 
 solveFrettedProgression('guitar', ['G', 'C', 'D']);      // shapes and fingers that are easy to change between
 solveFrettedProgression('guitar', ['F', 'Bb', 'C'], undefined, { noBarres: true });  // for beginners
+solveFrettedProgression('guitar', ['Am', 'Dm', 'E7'], undefined, { maxStretch: 2, minFret: 5, maxFret: 9 });
 ```
 
 The best-scoring voicings are picked, then listed from the lowest position on the neck to the highest. Each has its `score`. Shapes near the nut, with open strings and the root in the bass, score best; mixing open strings with high frets scores badly.

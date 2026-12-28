@@ -15,9 +15,24 @@ Returns `GeneratedPosition[]`: the best voicings, listed from the lowest positio
 | `suffix` | `'major'` | the chord type, optionally with a bass note: `'m7'`, `'m7/G'`, `'/E'`. The bass note is the lowest, except on ukulele, where it can be anywhere in the chord |
 | `tuning` | the instrument's usual one | the name of one of its tunings, or an array with the MIDI note of each open string |
 | `maxVoicings` | `32` | most voicings to return |
-| `options` | `{}` | `noBarres: true` leaves out voicings where a finger lies across three or more strings. Two are allowed, as in the small F (`xx3211`) |
+| `options` | `{}` | limits on the shapes, see below |
 
 An unknown instrument is treated as guitar, and an unknown tuning name as the usual tuning. A tuning array must have 1 to 9 whole numbers of 0 or more; otherwise it throws a `RangeError`.
+
+`VoicingOptions`, which can be combined:
+
+| Option | |
+|---|---|
+| `noBarres` | `true` leaves out voicings where a finger lies across three or more strings. Two are allowed, as in the small F (`xx3211`) |
+| `maxStretch` | how far the hand may open, in frets. Open C (`x32010`), full barre chords and A/C♯ (`x42225`) need 2, E/G♯ (`4x2100`) and G minor as `310033` need 3. [How it is measured](how-it-works.md#limits-on-the-hand) |
+| `minFret`, `maxFret` | the lowest and highest fret to press. Open strings are always allowed |
+
+```ts
+generateChordVoicings('guitar', 'C', 'maj7', undefined, 32, { maxStretch: 2 });
+generateChordVoicings('guitar', 'A', 'm7', undefined, 32, { minFret: 5, maxFret: 9 });
+```
+
+Tight limits can leave only voicings that lack one of the chord's defining notes, or none at all: then the list is empty.
 
 Results are cached. You get a copy, so changing it is safe.
 

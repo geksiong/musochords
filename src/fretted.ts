@@ -118,9 +118,10 @@ function findBestVoicings(
   parsed: ParsedChord,
   complete: boolean,
   limit: number,
-  noBarres: boolean
+  { noBarres, maxStretch, minFret: lowestFret, maxFret: highestFret }: Required<VoicingOptions>
 ): Candidate[] {
-  const { maxSpan, maxFrets, lightStrumming = false } = inst;
+  const { maxSpan, lightStrumming = false } = inst;
+  const maxFrets = Math.min(inst.maxFrets, highestFret);
   const numStrings = tuning.length;
   const minSounding = numStrings >= 6 ? 3 : 2;
 
@@ -152,7 +153,7 @@ function findBestVoicings(
     // For each string, the frets within reach that give a chord note or the bass note
     const options: number[][] = tuning.map(open => {
       const list = playable & bit(open % 12) ? [0] : [];
-      for (let f = position; f <= Math.min(position + maxSpan, maxFrets); f++) {
+      for (let f = Math.max(position, lowestFret); f <= Math.min(position + maxSpan, maxFrets); f++) {
         if (playable & bit((open + f) % 12)) list.push(f);
       }
       return list;
@@ -184,11 +185,11 @@ function findBestVoicings(
         const mutes = sounding === 0 ? 0 : innerMutes + mutesSinceLast;
         if (mutes > 1) return; // Too choppy
         for (const f of options[s]) {
+          const lowest = f > 0 ? Math.min(minFret, f) : minFret;
+          const highest = Math.max(maxFret, f);
+          if (highest - lowest > maxStretch + 1) continue; // see measureStretch
           frets[s] = f;
-          search(
-            s + 1, notes | bit((tuning[s] + f) % 12), sounding + 1, 0, mutes,
-            f > 0 ? Math.min(minFret, f) : minFret, Math.max(maxFret, f)
-          );
+          search(s + 1, notes | bit((tuning[s] + f) % 12), sounding + 1, 0, mutes, lowest, highest);
         }
         return;
       }
@@ -208,6 +209,7 @@ function findBestVoicings(
       if (shapeScore + (noBarres ? FIFTH_IN_BASS : BARRE_BONUS) < worstKept) return;
       const fingering = computeFingersAndBarres(frets, numStrings);
       if (noBarres && hasWideBarre(fingering.fingers)) return;
+      if (maxStretch < Infinity && measureStretch(frets, fingering.fingers) > maxStretch) return;
       const score = shapeScore + scoreFingering(frets, fingering, parsed.isSlash, lightStrumming)
         - (noBarres ? costOfAvoidingBarres(frets, fingering, tuning, parsed, innerMutes) : 0);
       if (score > 0 && score >= worstKept) {
@@ -249,14 +251,43 @@ function costOfAvoidingBarres(
  * strings, as in Cm (x31013).
  */
 function costOfCrossedStretches(frets: number[], fingers: number[]): number {
-  const [index, middle, ring, pinky] = [1, 2, 3, 4].map(finger => fingers.indexOf(finger));
-  let cost = 0;
-  if (index >= 0 && middle >= 0 && middle < index && frets[middle] - frets[index] >= 2) cost += CROSSED_STRETCH;
-  for (const higher of [ring, pinky]) {
-    if (higher >= 0 && middle - higher >= 2 && frets[higher] - frets[middle] >= 2) cost += CROSSED_STRETCH;
-  }
+  const cost = countCrossedStretches(frets, fingers) * CROSSED_STRETCH;
   // Charged for all guitar chords already
   return isPinkyCramped(frets, fingers) ? cost - CROSSED_STRETCH : cost;
+}
+
+function countCrossedStretches(frets: number[], fingers: number[]): number {
+  const [index, middle, ring, pinky] = [1, 2, 3, 4].map(finger => fingers.indexOf(finger));
+  let count = 0;
+  if (index >= 0 && middle >= 0 && middle < index && frets[middle] - frets[index] >= 2) count++;
+  for (const higher of [ring, pinky]) {
+    if (higher >= 0 && middle - higher >= 2 && frets[higher] - frets[middle] >= 2) count++;
+  }
+  return count;
+}
+
+/**
+ * How far the hand has to open, in frets. The hand slants, so a higher finger reaches further on a thinner
+ * string than its neighbours are on: A/C# (x42225) is 2, though it covers 3. Reaching back to a thicker
+ * string has no such help, as in E/G# (4x2100), which is 3, and between some fingers it is a fret harder,
+ * as in Gm (310033), also 3.
+ */
+export function measureStretch(frets: number[], fingers: number[]): number {
+  const middleOf = (finger: number) => (fingers.indexOf(finger) + fingers.lastIndexOf(finger)) / 2;
+  const used = [1, 2, 3, 4].filter(finger => fingers.includes(finger));
+  let stretch = 0;
+  for (const low of used) {
+    for (const high of used) {
+      const apart = frets[fingers.indexOf(high)] - frets[fingers.indexOf(low)];
+      stretch = Math.max(stretch, apart >= 3 && middleOf(high) > middleOf(low) ? apart - 1 : apart);
+    }
+  }
+  // Only guitar fingerings leave out a finger for a wider gap, so only there do these say anything
+  if (frets.length < 6) return stretch;
+  // With the little finger free, the others can move up one: xx0331 is easy with 3-4-1
+  const isEasedByMovingUp = !fingers.includes(4) && fingers.includes(1);
+  const eased = isEasedByMovingUp ? fingers.map(finger => (finger > 1 ? finger + 1 : finger)) : fingers;
+  return countCrossedStretches(frets, eased) > 0 ? Math.max(stretch, 3) : stretch;
 }
 
 /**
@@ -293,6 +324,12 @@ function countBits(n: number): number {
 export interface VoicingOptions {
   /** Leave out voicings where a finger lies across three or more strings */
   noBarres?: boolean;
+  /** How far the hand may open, in frets: 2 for open C (x32010) and A/C# (x42225), 3 for E/G# (4x2100) */
+  maxStretch?: number;
+  /** Lowest fret to press. Open strings are always allowed. */
+  minFret?: number;
+  /** Highest fret to press */
+  maxFret?: number;
 }
 
 /**
@@ -308,7 +345,7 @@ export function generateChordVoicings(
   suffix: string = 'major',
   tuning?: string | number[],
   maxVoicings: number = 32,
-  { noBarres = false }: VoicingOptions = {}
+  { noBarres = false, maxStretch = Infinity, minFret = 1, maxFret = Infinity }: VoicingOptions = {}
 ): GeneratedPosition[] {
   const inst = INSTRUMENT_CONFIGS[instrumentName] || INSTRUMENT_CONFIGS['guitar'];
   const midi = Array.isArray(tuning)
@@ -318,15 +355,16 @@ export function generateChordVoicings(
     throw new RangeError(`A tuning needs a MIDI note number for each string, for 1 to ${MAX_STRINGS} strings`);
   }
   const parsed = parseChordInfo(key, suffix);
+  const limits = { noBarres, maxStretch, minFret, maxFret };
 
-  const cacheKey = `${instrumentName}_${midi}_${key}_${suffix}_${maxVoicings}_${noBarres}`;
+  const cacheKey = `${instrumentName}_${midi}_${key}_${suffix}_${maxVoicings}_${Object.values(limits)}`;
   const cached = voicingCache.get(cacheKey);
   if (cached) return cached.map(copyPosition);
 
   // Voicings without some essential note are used only if there is no complete one
-  let topCandidates = findBestVoicings(inst, midi, parsed, true, maxVoicings, noBarres);
+  let topCandidates = findBestVoicings(inst, midi, parsed, true, maxVoicings, limits);
   if (topCandidates.length === 0) {
-    topCandidates = findBestVoicings(inst, midi, parsed, false, maxVoicings, noBarres);
+    topCandidates = findBestVoicings(inst, midi, parsed, false, maxVoicings, limits);
   }
 
   // Helper for sorting by fretted position from lowest to highest

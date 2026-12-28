@@ -119,6 +119,15 @@ The weights are a matter of taste, adjusted until the standard shapes came out n
 
 With the `noBarres` option, shapes where a finger lies across three or more strings are left out during the search, so the list is still full. The usual shapes of many chords are then gone, so on a guitar the rest are scored a little differently: the points for a barre no longer count, a second half barre costs 40, a muted string between sounding ones costs 60 more, and the 5th in the bass gains 45. Stretches where the higher finger crosses to a thicker string cost 60, as in G minor `3 1 0 0 3 3` or C minor `x 3 1 0 1 3`. B♭ then opens on `x 1 3 3 3 x` and B minor on `x 2 4 4 3 x`, and the easy `x x 4 4 3 2` is on the list.
 
+### Limits on the hand
+
+`maxStretch`, `minFret` and `maxFret` also apply during the search, so the list is filled with the best shapes within the limits. Scores do not change.
+
+`maxStretch` is not simply the number of frets covered, as the direction matters too. The hand slants, so the little finger easily reaches a thinner string, but has to twist back to a thicker one:
+
+- Between two fingers, the stretch is the number of frets between them. If that is three or more, it is one less when the higher finger is on a thinner string. So A/C♯ `x 4 2 2 2 5` is 2, but E/G♯ `4 x 2 1 0 0` is 3.
+- On a guitar, it is at least 3 if the middle finger reaches two frets up from the index finger to a thicker string with no other finger free to do it, as in G minor `3 1 0 0 3 3`, or the ring or little finger reaches two frets up from the middle finger, back across two or more strings, as in C minor `x 3 5 0 4 3`.
+
 ### From one chord to the next
 
 The best shape for a chord on its own is not always the best one in a song. `solveFrettedProgression` takes up to 60 shapes per chord and looks for the easiest way through all of them, with [the same path search as the keyboard half](#finding-the-path).

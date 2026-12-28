@@ -1,4 +1,4 @@
-import { generateChordVoicings, parseChordInfo, type GeneratedPosition, type VoicingOptions } from './fretted.js';
+import { generateChordVoicings, measureStretch, parseChordInfo, type GeneratedPosition, type VoicingOptions } from './fretted.js';
 import { INSTRUMENT_CONFIGS, type InstrumentName } from './instruments.js';
 import { splitRoot } from './notes.js';
 import { findCheapestPath } from './path.js';
@@ -146,7 +146,9 @@ function listOptions(
     ? voicings.filter(v => goodBass.includes(v.pitchClasses[lowestString(v)]))
     : [];
 
-  return (rightBass.length > 0 ? rightBass : voicings).flatMap(voicing => alternativeFingerings(voicing).map(option => ({
+  return (rightBass.length > 0 ? rightBass : voicings).flatMap(voicing => alternativeFingerings(voicing)
+    .filter(({ frets, fingers }) => measureStretch(frets, fingers) <= (options?.maxStretch ?? Infinity))
+    .map(option => ({
       voicing: option,
       unusual: option === voicing ? 0 : isAlsoUsual(option) ? OTHER_USUAL_FINGERING : UNUSUAL_FINGERING,
     })))
