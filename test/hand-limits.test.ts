@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  generateChordVoicings, solveFrettedProgression, type GeneratedPosition, type InstrumentName, type VoicingOptions,
+  computeFingersAndBarres, generateChordVoicings, measureStretch, solveFrettedProgression, type GeneratedPosition, type InstrumentName, type VoicingOptions,
 } from '../src/index.js';
-import { computeFingersAndBarres, measureStretch } from '../src/fretted.js';
 
 const list = (instrument: InstrumentName, key: string, suffix: string, options?: VoicingOptions, most = 32) =>
   generateChordVoicings(instrument, key, suffix, undefined, most, options);

@@ -4,7 +4,7 @@ export {
 } from './instruments.js';
 export { CHORD_FORMULAS, normalizeSuffix } from './chords.js';
 export {
-  computeFingersAndBarres, generateChordVoicings, parseChordInfo,
+  computeFingersAndBarres, measureStretch, generateChordVoicings, parseChordInfo,
   type FingeringResult, type GeneratedPosition, type ParsedChord, type VoicingOptions,
 } from './fretted.js';
 export { calculateChordChangeCost, solveFrettedProgression } from './fretted-progression.js';

@@ -85,6 +85,15 @@ How much work a change is for the fretting hand; 0 if nothing moves.
 
 Works out the fingering of a shape from elsewhere. Returns `{ fingers, barres, isPractical, penalty }`. `isPractical` is false if it needs more than four fingers or too wide a stretch.
 
+### `measureStretch(frets, fingers)`
+
+How far the hand has to open for a shape, in frets: what `maxStretch` limits. Takes the direction of the reach into account, so it needs the fingering.
+
+```ts
+const frets = [-1, 4, 2, 2, 2, 5];
+measureStretch(frets, computeFingersAndBarres(frets, 6).fingers);  // 2
+```
+
 ### `parseChordInfo(key, suffix)`
 
 Returns a `ParsedChord`: the chord's notes for fretted instruments, including `targetPitchClasses` (all its notes), `essentialPitchClasses` (those that define it), `noteNames`, `bassPitchClass`, `isSlash` and `recognized`.
